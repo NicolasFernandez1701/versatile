@@ -16,10 +16,10 @@ Fuente única de deuda técnica y mejoras pendientes. Espejo Engram: `versatile/
 
 | # | Ítem | Estado | Commit |
 |---|------|--------|--------|
-| 1 | Migración 009: RPC `record_payment` atómica (pago + perfil + auditoría en una transacción) y RPC `assign_student_plan` atómica; servicios migrados a los RPC | pendiente SQL del usuario; código listo | `98f7360` |
-| 2 | Fix falla silenciosa: propagar el error del upsert de specialties en `createClass/updateClass` | hecho | `8463fb3` |
-| 3 | Fix `fetchMemberships`: `ORDER BY created_at` determinista + test | hecho | `c425698` |
-| 4 | CI básico en GitHub Actions (lint + tests + build) | hecho | `3a27270` |
+| 1 | Migración 009: RPC `record_payment` atómica (pago + perfil + auditoría en una transacción) y RPC `assign_student_plan` atómica; servicios migrados a los RPC | código listo, SQL pendiente de ejecución por el usuario | `f7605dc` |
+| 2 | Fix falla silenciosa: propagar el error del upsert de specialties | ya estaba resuelto (commit 98a4b9f, con test) | `98a4b9f` |
+| 3 | Fix `fetchMemberships`: `ORDER BY created_at` determinista + test + tipo de fila en types | hecho | `cfe6dc6` |
+| 4 | CI básico en GitHub Actions (lint + tests + build) | hecho | `6ca931b` |
 
 ## Pendiente después del batch
 
