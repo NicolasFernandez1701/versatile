@@ -34,9 +34,7 @@ schema drift en dos direcciones:
 - [x] 4. Verificación: tests del repo (`vitest`) — 804 tests OK (81 archivos). SQL de
       paridad entregado en la conversación (pendiente de ejecución por el usuario).
 
-## Estado
-- Migración 008 lista para que el usuario la ejecute en Supabase (desbloquea el
-  onboarding de profesor).
-- Health check final de paridad pendiente de ejecución por el usuario.
-- Bug original (desvincular profesores): pendiente de reproducir con la cuenta nueva
-  del usuario ya arreglada; hipótesis restante es de datos (rol del usuario reportado).
+## Estado (cerrado)
+- Confirmado por el usuario: migración 008 ejecutada en Supabase con éxito.
+- Onboarding de profesor completo sin errores; los bugs de la sesión resueltos.
+- Feature doc cerrado; main y origin/main sincronizados en `5072d73`.
