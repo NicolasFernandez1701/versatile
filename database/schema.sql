@@ -208,11 +208,16 @@ CREATE TABLE public.enrollments (
     class_id          UUID        NOT NULL REFERENCES public.classes(id) ON DELETE CASCADE,
     reservation_date  DATE        NOT NULL DEFAULT CURRENT_DATE,
     attendance_status VARCHAR(20) CHECK (attendance_status IN ('pending', 'attended', 'absent', 'cancelled')) DEFAULT 'pending',
+    plan_id           UUID        REFERENCES public.plans(id) ON DELETE SET NULL,  -- Migration 003: active plan for per-activity quota enforcement
     created_at        TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
 
     -- A student cannot enroll twice in the same class on the same day
     UNIQUE (student_id, class_id, reservation_date)
 );
+
+-- Migration 003: quota queries filter by student + date
+CREATE INDEX IF NOT EXISTS idx_enrollments_student_date
+    ON public.enrollments (student_id, reservation_date);
 
 -- ==========================================
 -- 12. PAYMENTS TABLE
@@ -236,6 +241,10 @@ CREATE TABLE public.payments (
     late_payment       BOOLEAN        DEFAULT false,      -- Paid after the 10th of the month?
     late_fee_applied   BOOLEAN        DEFAULT false,      -- Was the 20% surcharge applied?
 
+    -- Migration 002: tracks whether this is the student's first payment,
+    -- used to trigger mid-month proration.
+    is_first_payment   BOOLEAN        NOT NULL DEFAULT false,
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
 
@@ -250,6 +259,21 @@ CREATE TABLE public.commissions (
     enrollment_id UUID           REFERENCES public.enrollments(id) ON DELETE CASCADE,
     amount_earned NUMERIC(10, 2) NOT NULL,
     created_at    TIMESTAMPTZ    NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+-- ==========================================
+-- 13b. PLAN CHANGES TABLE (migration 003)
+-- ==========================================
+-- Audit trail of every plan change; changed_by/payment_id keep the financial
+-- and operational provenance of each switch.
+CREATE TABLE public.plan_changes (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    profile_id  UUID        NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    old_plan_id UUID        REFERENCES public.plans(id) ON DELETE SET NULL,
+    new_plan_id UUID        NOT NULL REFERENCES public.plans(id) ON DELETE CASCADE,
+    changed_at  TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    changed_by  UUID        NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    payment_id  UUID        REFERENCES public.payments(id) ON DELETE SET NULL
 );
 
 -- ==========================================
@@ -645,6 +669,30 @@ CREATE POLICY commissions_tenant_update ON public.commissions
 CREATE POLICY commissions_tenant_delete ON public.commissions
     FOR DELETE TO authenticated
     USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+
+-- plan_changes (migration 003): visible to members of any studio the viewer
+-- belongs to, resolved through the profile's memberships
+ALTER TABLE public.plan_changes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY plan_changes_tenant_select ON public.plan_changes
+    FOR SELECT TO authenticated
+    USING (
+        profile_id IN (
+            SELECT sm.user_id
+            FROM   public.studio_members sm
+            WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+    );
+
+CREATE POLICY plan_changes_tenant_insert ON public.plan_changes
+    FOR INSERT TO authenticated
+    WITH CHECK (
+        profile_id IN (
+            SELECT sm.user_id
+            FROM   public.studio_members sm
+            WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+    );
 
 -- notifications (user-scoped, not studio-scoped — each user sees their own)
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
