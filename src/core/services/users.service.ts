@@ -105,71 +105,22 @@ export const usersService = {
     studentId: string,
     planId: string,
   ): Promise<AssignStudentPlanResult> {
-    const currentUser = useAuthStore.getState().user;
+    const studioId = useAuthStore.getState().current_studio_id;
+    if (!studioId) throw new Error('No active studio');
 
-    // Same month-end convention the app already used to assign a plan from the
-    // student form: the last day of the current month.
-    const planExpirationDate = new Date(
-      new Date().getFullYear(),
-      new Date().getMonth() + 1,
-      0,
-    )
-      .toISOString()
-      .split('T')[0];
+    // The RPC performs the assignment and the plan_changes audit row in ONE
+    // transaction with the month-end expiration convention computed server-side,
+    // so a failure rolls everything back: there is no "assignment without
+    // audit" intermediate state anymore.
+    const { data, error } = await supabase.rpc('assign_student_plan', {
+      p_studio_id: studioId,
+      p_student_id: studentId,
+      p_new_plan_id: planId,
+    });
 
-    // Read the current plan first so the audit row records the old plan. A failed
-    // read must not block the assignment (the primary outcome): it only disables
-    // the audit row, mirroring recordPayment's honesty pattern.
-    let oldPlanId: string | null = null;
-    let planChangeAuditable = true;
+    if (error) throw error;
 
-    try {
-      const { data: profileData, error: profileReadError } = await supabase
-        .from('profiles')
-        .select('plan_id')
-        .eq('id', studentId)
-        .single();
-
-      if (profileReadError) throw profileReadError;
-
-      oldPlanId = profileData?.plan_id ?? null;
-    } catch (readError) {
-      planChangeAuditable = false;
-      console.error(readError instanceof Error ? readError : new Error(String(readError)));
-    }
-
-    // The assignment is the primary outcome: it must persist even if the audit fails.
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .update({ plan_id: planId, plan_expiration_date: planExpirationDate })
-      .eq('id', studentId);
-
-    if (profileError) throw profileError;
-
-    if (!planChangeAuditable) {
-      return { planChangeAudited: false };
-    }
-
-    try {
-      const { error: planChangeError } = await supabase.from('plan_changes').insert({
-        profile_id: studentId,
-        old_plan_id: oldPlanId,
-        new_plan_id: planId,
-        changed_by: currentUser?.id ?? studentId,
-        payment_id: null,
-      });
-
-      if (planChangeError) throw planChangeError;
-
-      return { planChangeAudited: true };
-    } catch (planChangeError) {
-      // The assignment is already committed; log for manual reconciliation instead
-      // of throwing, so the caller reports the audit as failed, not the assignment.
-      console.error(
-        planChangeError instanceof Error ? planChangeError : new Error(String(planChangeError)),
-      );
-      return { planChangeAudited: false };
-    }
+    return { planChangeAudited: Boolean(data?.plan_change_id) };
   },
 
   async updatePassword(newPassword: string): Promise<void> {

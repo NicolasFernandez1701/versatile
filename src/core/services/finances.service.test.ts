@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { financesService } from './finances.service';
-import type { RecordPaymentPayload } from '../types/finances.types';
 
 // ──────────────────────────────────────────────
 // 1. Datos de prueba
@@ -46,12 +45,13 @@ const mockStudentsWithPlans: unknown[] = [
 // 2. Mock de Supabase
 // ──────────────────────────────────────────────
 
-const { mockFrom } = vi.hoisted(() => ({
+const { mockFrom, mockRpc } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
+  mockRpc: vi.fn(),
 }));
 
 vi.mock('./supabase', () => ({
-  supabase: { from: mockFrom },
+  supabase: { from: mockFrom, rpc: mockRpc },
 }));
 
 vi.mock('../store/useAuthStore', () => ({
@@ -170,283 +170,88 @@ describe('financesService', () => {
   });
 
   // ────────────────────────────────────────────
-  // recordPayment — injects studio_id from store
+  // recordPayment — atomic record_payment RPC
   // ────────────────────────────────────────────
   describe('recordPayment', () => {
     const payload = {
       student_id: 'stu-001',
-    plan_id: 'plan-001',
-    amount: 25000,
-    expiration_date: '2024-07-01',
-    plan_details: 'Plan Mensual',
-    payment_method: 'efectivo' as const,
-    original_amount: 25000,
-    discount_applied: 0,
-    surcharge_applied: 0,
-    late_payment: false,
-    late_fee_applied: false,
-    is_first_payment: false,
-  };
+      plan_id: 'plan-001',
+      amount: 25000,
+      expiration_date: '2024-07-01',
+      plan_details: 'Plan Mensual',
+      payment_method: 'efectivo' as const,
+      original_amount: 25000,
+      discount_applied: 0,
+      surcharge_applied: 0,
+      late_payment: false,
+      late_fee_applied: false,
+      is_first_payment: false,
+    };
 
-    it('envía SOLO las columnas reales de payments al insertar y nunca incluye planChange', async () => {
-      const planChangePayload: RecordPaymentPayload = {
+    it('llama al RPC record_payment con los parámetros del pago y p_new_plan_id null sin cambio de plan', async () => {
+      mockRpc.mockResolvedValueOnce({ data: { payment_id: 'pay-123', plan_change_id: null }, error: null });
+
+      const result = await financesService.recordPayment(payload);
+
+      expect(mockRpc).toHaveBeenCalledWith('record_payment', {
+        p_studio_id: 'studio-001',
+        p_student_id: 'stu-001',
+        p_plan_id: 'plan-001',
+        p_amount: 25000,
+        p_expiration_date: '2024-07-01',
+        p_plan_details: 'Plan Mensual',
+        p_payment_method: 'efectivo',
+        p_original_amount: 25000,
+        p_discount_applied: 0,
+        p_surcharge_applied: 0,
+        p_late_payment: false,
+        p_late_fee_applied: false,
+        p_is_first_payment: false,
+        p_new_plan_id: null,
+      });
+      expect(result).toEqual({ planChangeAudited: true });
+    });
+
+    it('no envía planChange al RPC: lo traduce a p_new_plan_id', async () => {
+      const planChangePayload = {
         ...payload,
         planChange: { newPlanId: 'plan-002', studentId: 'stu-001' },
       };
-      const insertPaymentMock = vi.fn();
-      mockFrom.mockReturnValueOnce({
-        insert: insertPaymentMock.mockImplementation(() => ({
-          select: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: { id: 'pay-123' }, error: null }),
-          })),
-        })),
-      });
-      mockFrom.mockReturnValueOnce({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: { plan_id: 'plan-001' }, error: null }),
-          })),
-        })),
-      });
-      mockFrom.mockReturnValueOnce({ insert: vi.fn().mockResolvedValue({ error: null }) });
-      mockFrom.mockReturnValueOnce({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      });
+      mockRpc.mockResolvedValueOnce({ data: { payment_id: 'pay-123', plan_change_id: 'pc-001' }, error: null });
 
-      await financesService.recordPayment(planChangePayload);
+      const result = await financesService.recordPayment(planChangePayload);
 
-      expect(insertPaymentMock).toHaveBeenCalledTimes(1);
-      // Key by key: exactly the real payments columns plus studio_id, nothing else.
-      expect(insertPaymentMock).toHaveBeenCalledWith({
-        student_id: 'stu-001',
-        plan_id: 'plan-001',
-        amount: 25000,
-        expiration_date: '2024-07-01',
-        plan_details: 'Plan Mensual',
-        payment_method: 'efectivo',
-        original_amount: 25000,
-        discount_applied: 0,
-        surcharge_applied: 0,
-        late_payment: false,
-        late_fee_applied: false,
-        is_first_payment: false,
-        studio_id: 'studio-001',
-      });
-      expect(insertPaymentMock.mock.calls[0][0]).not.toHaveProperty('planChange');
+      expect(mockRpc.mock.calls[0][1]).not.toHaveProperty('planChange');
+      expect(mockRpc.mock.calls[0][1].p_new_plan_id).toBe('plan-002');
+      expect(result).toEqual({ planChangeAudited: true });
     });
 
-    it('debería registrar un pago con studio_id y actualizar la fecha de expiración', async () => {
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn(() => ({
-          select: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: { id: 'pay-001' }, error: null }),
-          })),
-        })),
-      });
-      mockFrom.mockReturnValueOnce({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      });
-
-      await financesService.recordPayment(payload);
-
-      expect(mockFrom).toHaveBeenNthCalledWith(1, 'payments');
-      expect(mockFrom).toHaveBeenNthCalledWith(2, 'profiles');
-    });
-
-    it('debería lanzar error si no hay studio activo', async () => {
+    it('lanza error si no hay studio activo', async () => {
       const { useAuthStore } = await import('../store/useAuthStore');
-      vi.mocked(useAuthStore.getState).mockReturnValueOnce({ current_studio_id: null } as ReturnType<typeof useAuthStore.getState>);
+      vi.mocked(useAuthStore.getState).mockReturnValueOnce(
+        { current_studio_id: null } as ReturnType<typeof useAuthStore.getState>,
+      );
 
       await expect(financesService.recordPayment(payload)).rejects.toThrow('No active studio');
+      expect(mockRpc).not.toHaveBeenCalled();
     });
 
-    it('debería lanzar error si el insert del pago falla', async () => {
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn(() => ({
-          select: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: null, error: new Error('Error al registrar pago') }),
-          })),
-        })),
-      });
+    it('lanza error si el RPC falla: la atomicidad garantiza que nada quedó persistido', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: new Error('Error al registrar pago') });
 
       await expect(financesService.recordPayment(payload)).rejects.toThrow('Error al registrar pago');
     });
 
-    it('debería lanzar error si el update del perfil falla', async () => {
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn(() => ({
-          select: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: { id: 'pay-001' }, error: null }),
-          })),
-        })),
-      });
-      mockFrom.mockReturnValueOnce({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: new Error('Error al actualizar perfil') }),
-        })),
-      });
-
-      await expect(financesService.recordPayment(payload)).rejects.toThrow('Error al actualizar perfil');
-    });
-
-    it('debería registrar el cambio de plan atómicamente junto al pago', async () => {
+    it('reporta planChangeAudited: false si el RPC no devolvió plan_change_id con cambio de plan', async () => {
       const planChangePayload = {
         ...payload,
         planChange: { newPlanId: 'plan-002', studentId: 'stu-001' },
       };
-      const paymentId = 'pay-123';
-
-      // 1. Insert payment
-      const insertPaymentMock = vi.fn(() => ({
-        select: vi.fn(() => ({
-          single: vi.fn().mockResolvedValue({ data: { id: paymentId }, error: null }),
-        })),
-      }));
-      mockFrom.mockReturnValueOnce({ insert: insertPaymentMock });
-      // 2. Fetch old plan from profile
-      mockFrom.mockReturnValueOnce({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: { plan_id: 'plan-001' }, error: null }),
-          })),
-        })),
-      });
-      // 3. Insert plan_changes
-      const insertPlanChangeMock = vi.fn().mockResolvedValue({ error: null });
-      mockFrom.mockReturnValueOnce({ insert: insertPlanChangeMock });
-      // 4. Update profile plan_id + expiration
-      const updateProfileMock = vi.fn(() => ({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-      }));
-      mockFrom.mockReturnValueOnce({ update: updateProfileMock });
+      mockRpc.mockResolvedValueOnce({ data: { payment_id: 'pay-123' }, error: null });
 
       const result = await financesService.recordPayment(planChangePayload);
 
-      expect(result).toEqual({ planChangeAudited: true });
-      expect(mockFrom).toHaveBeenNthCalledWith(1, 'payments');
-      expect(mockFrom).toHaveBeenNthCalledWith(2, 'profiles');
-      expect(mockFrom).toHaveBeenNthCalledWith(3, 'plan_changes');
-      expect(mockFrom).toHaveBeenNthCalledWith(4, 'profiles');
-      expect(insertPlanChangeMock).toHaveBeenCalledWith({
-        profile_id: 'stu-001',
-        old_plan_id: 'plan-001',
-        new_plan_id: 'plan-002',
-        changed_by: 'admin-001',
-        payment_id: paymentId,
-      });
-      expect(updateProfileMock).toHaveBeenCalledWith({
-        plan_expiration_date: payload.expiration_date,
-        plan_id: 'plan-002',
-      });
-    });
-
-    it('no debería registrar cambio de plan si el pago falla', async () => {
-      const planChangePayload = {
-        ...payload,
-        planChange: { newPlanId: 'plan-002', studentId: 'stu-001' },
-      };
-
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn(() => ({
-          select: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: null, error: new Error('Error al registrar pago') }),
-          })),
-        })),
-      });
-
-      await expect(financesService.recordPayment(planChangePayload)).rejects.toThrow('Error al registrar pago');
-      expect(mockFrom).toHaveBeenCalledTimes(1);
-      expect(mockFrom).toHaveBeenNthCalledWith(1, 'payments');
-    });
-
-    it('asigna el plan aunque falle la auditoría y reporta planChangeAudited: false', async () => {
-      const planChangePayload = {
-        ...payload,
-        planChange: { newPlanId: 'plan-002', studentId: 'stu-001' },
-      };
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const auditError = new Error('Error al registrar cambio de plan');
-
-      // 1. Insert payment
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn(() => ({
-          select: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: { id: 'pay-123' }, error: null }),
-          })),
-        })),
-      });
-      // 2. Fetch old plan
-      mockFrom.mockReturnValueOnce({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: { plan_id: 'plan-001' }, error: null }),
-          })),
-        })),
-      });
-      // 3. Insert plan_changes fails
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn().mockResolvedValue({ error: auditError }),
-      });
-      // 4. Profile is still updated WITH plan_id: the assignment is the primary outcome.
-      const updateProfileMock = vi.fn(() => ({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-      }));
-      mockFrom.mockReturnValueOnce({ update: updateProfileMock });
-
-      const result = await financesService.recordPayment(planChangePayload);
-
-      expect(updateProfileMock).toHaveBeenCalledWith({
-        plan_expiration_date: payload.expiration_date,
-        plan_id: 'plan-002',
-      });
       expect(result).toEqual({ planChangeAudited: false });
-      expect(consoleSpy).toHaveBeenCalledWith(auditError);
-
-      consoleSpy.mockRestore();
-    });
-
-    it('asigna el plan aunque falle la lectura del plan anterior', async () => {
-      const planChangePayload = {
-        ...payload,
-        planChange: { newPlanId: 'plan-002', studentId: 'stu-001' },
-      };
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const profileReadError = new Error('Lectura de perfil fallida');
-
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn(() => ({
-          select: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: { id: 'pay-123' }, error: null }),
-          })),
-        })),
-      });
-      // Profile read fails: the audit cannot be written, but the assignment must still happen.
-      mockFrom.mockReturnValueOnce({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: null, error: profileReadError }),
-          })),
-        })),
-      });
-      const updateProfileMock = vi.fn(() => ({
-        eq: vi.fn().mockResolvedValue({ error: null }),
-      }));
-      mockFrom.mockReturnValueOnce({ update: updateProfileMock });
-
-      const result = await financesService.recordPayment(planChangePayload);
-
-      expect(updateProfileMock).toHaveBeenCalledWith({
-        plan_expiration_date: payload.expiration_date,
-        plan_id: 'plan-002',
-      });
-      expect(result).toEqual({ planChangeAudited: false });
-      expect(consoleSpy).toHaveBeenCalledWith(profileReadError);
-
-      consoleSpy.mockRestore();
     });
   });
 });
