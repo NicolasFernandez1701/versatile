@@ -40,10 +40,12 @@ function setupFromMocks(
       })),
     })),
   });
-  // Second call → studio_members (array, no maybeSingle)
+  // Second call → studio_members (array, no maybeSingle, ordered by created_at)
   mockFrom.mockReturnValueOnce({
     select: vi.fn(() => ({
-      eq: vi.fn().mockResolvedValue({ data: membershipsData, error: null }),
+      eq: vi.fn(() => ({
+        order: vi.fn().mockResolvedValue({ data: membershipsData, error: null }),
+      })),
     })),
   });
 }
@@ -180,6 +182,40 @@ describe('authService', () => {
       expect(mockFrom).toHaveBeenCalledWith('studio_members');
     });
 
+    it('ordena las membresías por created_at ascendente: memberships[0] define el studio activo', async () => {
+      const mockUser = { id: '1', email: 'test@test.com' };
+      const mockProfile = { has_completed_onboarding: true, role: 'admin', full_name: 'Admin' };
+      const orderMock = vi.fn().mockResolvedValue({
+        data: [
+          { studio_id: 'studio-001', role: 'admin', studios: { name: 'Studio' } },
+        ],
+        error: null,
+      });
+
+      mockAuth.getSession.mockResolvedValue({
+        data: { session: { user: mockUser } },
+        error: null,
+      });
+      mockFrom.mockReturnValueOnce({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: vi.fn().mockResolvedValue({ data: mockProfile, error: null }),
+          })),
+        })),
+      });
+      mockFrom.mockReturnValueOnce({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({ order: orderMock })),
+        })),
+      });
+
+      await authService.getCurrentUser();
+
+      // El orden de studio_members no es negociable: memberships[0] decide el
+      // rol y studio activo en useAuthStore, y sin ORDER BY sería arbitrario.
+      expect(orderMock).toHaveBeenCalledWith('created_at', { ascending: true });
+    });
+
     it('debería devolver membership null si el usuario no pertenece a ningún studio', async () => {
       const mockUser = { id: '1', email: 'test@test.com' };
       const mockProfile = { has_completed_onboarding: false, role: 'student', full_name: null };
@@ -256,10 +292,12 @@ describe('authService', () => {
         })),
       });
 
-      // Memberships query (array, no maybeSingle)
+      // Memberships query (array, no maybeSingle, ordered by created_at)
       mockFrom.mockReturnValueOnce({
         select: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ data: mockMemberships, error: null }),
+          eq: vi.fn(() => ({
+            order: vi.fn().mockResolvedValue({ data: mockMemberships, error: null }),
+          })),
         })),
       });
 

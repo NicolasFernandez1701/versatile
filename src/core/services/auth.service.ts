@@ -1,18 +1,24 @@
 import { supabase } from './supabase';
 import type { Session } from '@supabase/supabase-js';
-import type { StudioMembership, AppUser } from '../types/auth.types';
+import type { StudioMembership, StudioMembershipRow, AppUser } from '../types/auth.types';
 
 async function fetchMemberships(userId: string): Promise<StudioMembership[]> {
+  // Deterministic order: memberships[0] decides the active role and studio
+  // (useAuthStore.setUser), so an unordered multi-membership response would
+  // make the active studio arbitrary between reloads.
   const { data } = await supabase
     .from('studio_members')
     .select('studio_id, role, studios(name)')
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true });
 
   if (!data || data.length === 0) return [];
 
-  return (data as unknown as { studio_id: string; role: StudioMembership['role']; studios: { name: string } | null }[]).map((row) => ({
+  return (data as StudioMembershipRow[]).map((row) => ({
     studio_id: row.studio_id,
-    studio_name: row.studios?.name ?? '',
+    studio_name: Array.isArray(row.studios)
+      ? (row.studios[0]?.name ?? '')
+      : (row.studios?.name ?? ''),
     role: row.role
   }));
 }

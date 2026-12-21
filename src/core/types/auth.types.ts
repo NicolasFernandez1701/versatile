@@ -8,6 +8,15 @@ export interface StudioMembership {
   role: Role;
 }
 
+/** Raw row shape returned by the studio_members join in fetchMemberships.
+ * The untyped supabase builder infers studios as an array even though the
+ * many-to-one embed returns an object, so accept both shapes. */
+export interface StudioMembershipRow {
+  studio_id: string;
+  role: Role;
+  studios: { name: string } | { name: string }[] | null;
+}
+
 export interface AppUser extends User {
   profile?: {
     role: Role;
