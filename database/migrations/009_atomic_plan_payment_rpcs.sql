@@ -27,7 +27,6 @@ CREATE OR REPLACE FUNCTION public.record_payment(
     p_student_id       UUID,
     p_plan_id          UUID,
     p_amount           NUMERIC(10, 2),
-    p_payment_date     DATE DEFAULT CURRENT_DATE,
     p_expiration_date  DATE,
     p_plan_details     VARCHAR(255),
     p_payment_method   VARCHAR(20),
@@ -37,7 +36,10 @@ CREATE OR REPLACE FUNCTION public.record_payment(
     p_late_payment     BOOLEAN,
     p_late_fee_applied BOOLEAN,
     p_is_first_payment BOOLEAN,
-    p_new_plan_id      UUID
+    p_new_plan_id      UUID,
+    -- Defaults must trail: Postgres rejects a required parameter after one
+    -- with a default (42P13). The client calls by name, so order is free.
+    p_payment_date     DATE DEFAULT CURRENT_DATE
 )
 RETURNS JSONB
 LANGUAGE plpgsql
