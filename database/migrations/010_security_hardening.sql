@@ -576,6 +576,7 @@ CREATE POLICY enrollments_self_delete ON public.enrollments
 -- ---------- payments ----------
 -- SELECT: admin or teacher of the studio, OR own rows (student self-scope).
 DROP POLICY IF EXISTS payments_select ON public.payments;
+DROP POLICY IF EXISTS payments_tenant_select ON public.payments;
 CREATE POLICY payments_select ON public.payments
     FOR SELECT TO authenticated
     USING (
@@ -650,6 +651,7 @@ CREATE POLICY payments_admin_delete ON public.payments
 -- ---------- commissions ----------
 -- SELECT: admin of the studio (studio-wide), OR own rows (teacher self-scope).
 DROP POLICY IF EXISTS commissions_select ON public.commissions;
+DROP POLICY IF EXISTS commissions_tenant_select ON public.commissions;
 CREATE POLICY commissions_select ON public.commissions
     FOR SELECT TO authenticated
     USING (
@@ -724,6 +726,7 @@ CREATE POLICY commissions_admin_delete ON public.commissions
 -- ---------- student_details ----------
 -- SELECT: admin/teacher of the studio OR own row (student self-scope).
 DROP POLICY IF EXISTS student_details_select ON public.student_details;
+DROP POLICY IF EXISTS student_details_tenant_select ON public.student_details;
 CREATE POLICY student_details_select ON public.student_details
     FOR SELECT TO authenticated
     USING (
@@ -799,6 +802,7 @@ CREATE POLICY student_details_admin_update ON public.student_details
 -- ---------- teacher_details ----------
 -- SELECT: admin/teacher of the studio OR own row (teacher self-scope).
 DROP POLICY IF EXISTS teacher_details_select ON public.teacher_details;
+DROP POLICY IF EXISTS teacher_details_tenant_select ON public.teacher_details;
 CREATE POLICY teacher_details_select ON public.teacher_details
     FOR SELECT TO authenticated
     USING (
