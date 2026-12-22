@@ -33,6 +33,7 @@ function createMockSupabaseClient(options: {
 } = {}) {
   const insertMock = vi.fn().mockResolvedValue({ error: options.insertError ?? null });
   const deleteEqMock = vi.fn().mockResolvedValue({ error: options.deleteError ?? null });
+  const filters: Array<{ column: string; operator: 'eq' | 'gte' | 'lte'; value: string }> = [];
 
   const fromMock = vi.fn((table: string) => {
     if (table === 'enrollments') {
@@ -41,15 +42,23 @@ function createMockSupabaseClient(options: {
           const isPreClassQuery = _columns.includes('classes!inner(id');
 
           return {
-            eq: vi.fn(() => {
+            eq: vi.fn((column: string, value: string) => {
+              filters.push({ column, operator: 'eq', value });
+
               if (isPreClassQuery) {
                 return {
-                  gte: vi.fn(() => ({
-                    lte: vi.fn().mockResolvedValue({
-                      data: options.enrollmentsData ?? null,
-                      error: options.enrollmentsError ?? null,
-                    }),
-                  })),
+                  gte: vi.fn((gteColumn: string, gteValue: string) => {
+                    filters.push({ column: gteColumn, operator: 'gte', value: gteValue });
+                    return {
+                      lte: vi.fn((lteColumn: string, lteValue: string) => {
+                        filters.push({ column: lteColumn, operator: 'lte', value: lteValue });
+                        return Promise.resolve({
+                          data: options.enrollmentsData ?? null,
+                          error: options.enrollmentsError ?? null,
+                        });
+                      }),
+                    };
+                  }),
                 };
               }
 
@@ -95,7 +104,7 @@ function createMockSupabaseClient(options: {
     return {};
   });
 
-  return { from: fromMock, insertMock, deleteEqMock };
+  return { from: fromMock, insertMock, deleteEqMock, filters };
 }
 
 describe('buildDailySummaryPayload', () => {
@@ -112,8 +121,11 @@ describe('buildDailySummaryPayload', () => {
 });
 
 describe('sendDailySummaries', () => {
+  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockBuildPushHTTPRequest.mockResolvedValue({
       endpoint: 'https://push.test',
       body: new ArrayBuffer(0),
@@ -123,6 +135,7 @@ describe('sendDailySummaries', () => {
   });
 
   afterEach(() => {
+    consoleErrorSpy.mockRestore();
     vi.useRealTimers();
   });
 
@@ -164,16 +177,47 @@ describe('sendDailySummaries', () => {
     const supabase = createMockSupabaseClient({ enrollmentsData: enrollments, insertError: new Error('unique constraint violation') });
     await sendDailySummaries(supabase as never, privateJWK, 'America/Argentina/Buenos_Aires');
     expect(supabase.insertMock).toHaveBeenCalledTimes(2);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[sendDailySummaries]'),
+      expect.any(Error)
+    );
+  });
+
+  it('logs enrollment query errors instead of swallowing them', async () => {
+    vi.setSystemTime(new Date('2026-07-06T11:00:00.000Z'));
+    const queryError = new Error('db down');
+    const supabase = createMockSupabaseClient({ enrollmentsError: queryError });
+    await expect(sendDailySummaries(supabase as never, privateJWK, 'America/Argentina/Buenos_Aires')).resolves.toBeUndefined();
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[sendDailySummaries]'),
+      queryError
+    );
   });
 });
 
 describe('getPreClassWindow', () => {
-  it('returns today and 60-minute time boundaries', () => {
+  it('returns today and 60-minute time boundaries in studio timezone', () => {
     const now = new Date('2026-07-06T09:15:00.000Z');
-    const result = getPreClassWindow(now);
+    const result = getPreClassWindow(now, 'America/Argentina/Buenos_Aires');
+    expect(result.today).toBe('2026-07-06');
+    expect(result.nowTime).toBe('06:15:00');
+    expect(result.laterTime).toBe('07:15:00');
+  });
+
+  it('maps Buenos Aires local hours to UTC instants (09:15 ART = 12:15 UTC)', () => {
+    const now = new Date('2026-07-06T12:15:00.000Z');
+    const result = getPreClassWindow(now, 'America/Argentina/Buenos_Aires');
     expect(result.today).toBe('2026-07-06');
     expect(result.nowTime).toBe('09:15:00');
     expect(result.laterTime).toBe('10:15:00');
+  });
+
+  it('follows DST transitions using the studio timezone', () => {
+    const now = new Date('2026-03-08T06:30:00.000Z');
+    const result = getPreClassWindow(now, 'America/New_York');
+    expect(result.today).toBe('2026-03-08');
+    expect(result.nowTime).toBe('01:30:00');
+    expect(result.laterTime).toBe('03:30:00');
   });
 });
 
@@ -191,9 +235,9 @@ describe('sendPreClassReminders', () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ status: 200 });
   });
 
-  it('notifies student and teacher for classes in the 60-minute window', async () => {
+  it('notifies student and teacher for classes in the studio-timezone 60-minute window', async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-06T09:15:00.000Z'));
+    vi.setSystemTime(new Date('2026-07-06T12:15:00.000Z'));
 
     const enrollments = [
       { id: 'enrollment-1', student_id: 'student-1', class_id: 'class-1', classes: { id: 'class-1', activity_name: 'Yoga', start_time: '09:45:00', teacher_id: 'teacher-1' } },
@@ -205,8 +249,11 @@ describe('sendPreClassReminders', () => {
     ];
 
     const supabase = createMockSupabaseClient({ enrollmentsData: enrollments, subscriptionsData: subscriptions });
-    await sendPreClassReminders(supabase as never, privateJWK);
+    await sendPreClassReminders(supabase as never, privateJWK, 'America/Argentina/Buenos_Aires');
 
+    expect(supabase.filters).toContainEqual({ column: 'reservation_date', operator: 'eq', value: '2026-07-06' });
+    expect(supabase.filters).toContainEqual({ column: 'classes.start_time', operator: 'gte', value: '09:15:00' });
+    expect(supabase.filters).toContainEqual({ column: 'classes.start_time', operator: 'lte', value: '10:15:00' });
     expect(supabase.insertMock).toHaveBeenCalledTimes(2);
     expect(supabase.insertMock).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'student-1', type: 'pre_class_reminder', reference_id: 'class-1' }));
     expect(supabase.insertMock).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'teacher-1', type: 'pre_class_reminder', reference_id: 'class-1' }));
@@ -215,18 +262,31 @@ describe('sendPreClassReminders', () => {
 
   it('does not notify teacher when teacher is the same as student', async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-06T09:15:00.000Z'));
+    vi.setSystemTime(new Date('2026-07-06T12:15:00.000Z'));
 
     const enrollments = [
       { id: 'enrollment-1', student_id: 'student-1', class_id: 'class-1', classes: { id: 'class-1', activity_name: 'Yoga', start_time: '09:45:00', teacher_id: 'student-1' } },
     ];
 
     const supabase = createMockSupabaseClient({ enrollmentsData: enrollments });
-    await sendPreClassReminders(supabase as never, privateJWK);
+    await sendPreClassReminders(supabase as never, privateJWK, 'America/Argentina/Buenos_Aires');
 
     expect(supabase.insertMock).toHaveBeenCalledTimes(1);
     expect(supabase.insertMock).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'student-1' }));
     vi.useRealTimers();
+  });
+
+  it('logs enrollment query errors instead of swallowing them', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const queryError = new Error('db down');
+    const supabase = createMockSupabaseClient({ enrollmentsError: queryError });
+
+    await expect(sendPreClassReminders(supabase as never, privateJWK, 'America/Argentina/Buenos_Aires')).resolves.toBeUndefined();
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[sendPreClassReminders]'),
+      queryError
+    );
+    consoleErrorSpy.mockRestore();
   });
 });
 
@@ -250,13 +310,17 @@ describe('buildPlanExpirationPayload', () => {
 });
 
 describe('sendPlanExpirationAlerts', () => {
+  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockBuildPushHTTPRequest.mockResolvedValue({ endpoint: 'https://push.test', body: new ArrayBuffer(0), headers: {} });
     globalThis.fetch = vi.fn().mockResolvedValue({ status: 200 });
   });
 
   afterEach(() => {
+    consoleErrorSpy.mockRestore();
     vi.useRealTimers();
   });
 
@@ -278,6 +342,18 @@ describe('sendPlanExpirationAlerts', () => {
 
     expect(supabase.from).toHaveBeenCalledWith('profiles');
     expect(supabase.insertMock).not.toHaveBeenCalled();
+  });
+
+  it('logs profile query errors instead of swallowing them', async () => {
+    vi.setSystemTime(new Date('2026-07-06T00:00:00.000Z'));
+    const queryError = new Error('db down');
+    const supabase = createMockSupabaseClient({ profilesError: queryError });
+
+    await expect(sendPlanExpirationAlerts(supabase as never, privateJWK)).resolves.toBeUndefined();
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[sendPlanExpirationAlerts]'),
+      queryError
+    );
   });
 });
 
@@ -313,9 +389,11 @@ describe('sendPush', () => {
     expect(supabase.deleteEqMock).toHaveBeenCalledWith('id', 'sub-2');
   });
 
-  it('continues to next subscription when one push throws', async () => {
+  it('continues to next subscription when one push throws and logs the failure', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const pushError = new Error('network error');
     mockBuildPushHTTPRequest
-      .mockRejectedValueOnce(new Error('network error'))
+      .mockRejectedValueOnce(pushError)
       .mockResolvedValueOnce({ endpoint: 'https://push.test', body: new ArrayBuffer(0), headers: {} });
 
     globalThis.fetch = vi.fn().mockResolvedValue({ status: 200 });
@@ -330,5 +408,7 @@ describe('sendPush', () => {
 
     expect(mockBuildPushHTTPRequest).toHaveBeenCalledTimes(2);
     expect(supabase.deleteEqMock).not.toHaveBeenCalled();
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('[sendPush]'), pushError);
+    consoleErrorSpy.mockRestore();
   });
 });

@@ -4,7 +4,6 @@ import { buildPushHTTPRequest } from '@pushforge/builder';
 interface Env {
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
-  VAPID_PUBLIC_KEY: string;
   VAPID_PRIVATE_KEY: string; // JWK string for @pushforge/builder
   STUDIO_TIMEZONE: string;
 }
@@ -44,12 +43,44 @@ export function buildDailySummaryPayload(
   };
 }
 
-export function getPreClassWindow(now: Date): { today: string; nowTime: string; laterTime: string } {
-  const sixtyMinLater = new Date(now.getTime() + 60 * 60000);
+const DEFAULT_STUDIO_TIMEZONE = 'America/Argentina/Buenos_Aires';
+
+function getLocalDateTime(date: Date, timeZone: string): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+
+  const values: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== 'literal') {
+      values[part.type] = part.value;
+    }
+  }
+
   return {
-    today: now.toISOString().split('T')[0],
-    nowTime: now.toISOString().slice(11, 19),
-    laterTime: sixtyMinLater.toISOString().slice(11, 19),
+    date: `${values.year}-${values.month}-${values.day}`,
+    time: `${values.hour}:${values.minute}:${values.second}`,
+  };
+}
+
+export function getPreClassWindow(
+  now: Date,
+  timeZone: string = DEFAULT_STUDIO_TIMEZONE
+): { today: string; nowTime: string; laterTime: string } {
+  const sixtyMinLater = new Date(now.getTime() + 60 * 60000);
+  const current = getLocalDateTime(now, timeZone);
+  const later = getLocalDateTime(sixtyMinLater, timeZone);
+  return {
+    today: current.date,
+    nowTime: current.time,
+    laterTime: later.time,
   };
 }
 
@@ -84,7 +115,7 @@ export default {
     const privateJWK = env.VAPID_PRIVATE_KEY;
 
     await sendDailySummaries(supabase, privateJWK, env.STUDIO_TIMEZONE);
-    await sendPreClassReminders(supabase, privateJWK);
+    await sendPreClassReminders(supabase, privateJWK, env.STUDIO_TIMEZONE);
     await sendPlanExpirationAlerts(supabase, privateJWK);
   },
 };
@@ -110,7 +141,12 @@ export async function sendDailySummaries(
     .select('student_id, class_id, classes!inner(activity_name, start_time, teacher_id)')
     .eq('reservation_date', today);
 
-  if (error || !enrollments?.length) return;
+  if (error) {
+    console.error('[sendDailySummaries] Failed to query enrollments', error);
+    return;
+  }
+
+  if (!enrollments?.length) return;
 
   const userClasses = new Map<string, { count: number; classNames: string[] }>();
 
@@ -142,7 +178,10 @@ export async function sendDailySummaries(
       body,
     });
 
-    if (insertErr) continue;
+    if (insertErr) {
+      console.error(`[sendDailySummaries] Failed to insert notification for user ${userId}`, insertErr);
+      continue;
+    }
 
     await sendPush(supabase, userId, { title, body }, privateJWK);
   }
@@ -150,10 +189,11 @@ export async function sendDailySummaries(
 
 export async function sendPreClassReminders(
   supabase: SupabaseClient,
-  privateJWK: string
+  privateJWK: string,
+  timeZone: string = DEFAULT_STUDIO_TIMEZONE
 ): Promise<void> {
   const now = new Date();
-  const { today, nowTime, laterTime } = getPreClassWindow(now);
+  const { today, nowTime, laterTime } = getPreClassWindow(now, timeZone);
 
   const { data: enrollments, error } = await supabase
     .from('enrollments')
@@ -162,7 +202,12 @@ export async function sendPreClassReminders(
     .gte('classes.start_time', nowTime)
     .lte('classes.start_time', laterTime);
 
-  if (error || !enrollments?.length) return;
+  if (error) {
+    console.error('[sendPreClassReminders] Failed to query enrollments', error);
+    return;
+  }
+
+  if (!enrollments?.length) return;
 
   for (const e of enrollments as EnrollmentRow[]) {
     const className = e.classes?.activity_name ?? 'Clase';
@@ -202,7 +247,12 @@ export async function sendPlanExpirationAlerts(
       .eq('plan_expiration_date', targetDateStr)
       .eq('role', 'student');
 
-    if (error || !profiles?.length) continue;
+    if (error) {
+      console.error(`[sendPlanExpirationAlerts] Failed to query profiles for ${days}-day milestone`, error);
+      continue;
+    }
+
+    if (!profiles?.length) continue;
 
     const { title, body } = buildPlanExpirationPayload(days);
 
@@ -229,7 +279,10 @@ async function insertAndPush(
     reference_id: referenceId,
   });
 
-  if (error) return;
+  if (error) {
+    console.error(`[insertAndPush] Failed to insert ${type} notification for user ${userId}`, error);
+    return;
+  }
 
   await sendPush(supabase, userId, { title, body }, privateJWK);
 }
@@ -242,7 +295,12 @@ export async function sendPush(
 ): Promise<void> {
   const { data: subs, error } = await supabase.from('push_subscriptions').select('*').eq('user_id', userId);
 
-  if (error || !subs?.length) return;
+  if (error) {
+    console.error(`[sendPush] Failed to query subscriptions for user ${userId}`, error);
+    return;
+  }
+
+  if (!subs?.length) return;
 
   for (const sub of subs as PushSubscription[]) {
     try {
@@ -265,10 +323,16 @@ export async function sendPush(
       });
 
       if (response.status === 410 || response.status === 404) {
-        await supabase.from('push_subscriptions').delete().eq('id', sub.id);
+        const { error: deleteError } = await supabase
+          .from('push_subscriptions')
+          .delete()
+          .eq('id', sub.id);
+        if (deleteError) {
+          console.error(`[sendPush] Failed to delete stale subscription ${sub.id}`, deleteError);
+        }
       }
-    } catch {
-      // Log but continue
+    } catch (err) {
+      console.error(`[sendPush] Failed to send push for subscription ${sub.id}`, err);
     }
   }
 }

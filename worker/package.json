@@ -8,7 +8,7 @@
     "dev": "wrangler dev"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.0.0",
+    "@supabase/supabase-js": "^2.107.0",
     "@pushforge/builder": "^2.0.5"
   },
   "devDependencies": {
