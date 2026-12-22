@@ -4,7 +4,9 @@ import { useAuthStore } from '@/core/store/useAuthStore';
 import { authService } from '@/core/services';
 import { Eye, EyeOff } from 'lucide-react';
 import { useLoginForm } from '@/core/hooks/onboarding/useLoginForm';
+import { useForgotPasswordForm } from '@/core/hooks/auth/useForgotPasswordForm';
 import './auth.css';
+import './login.css';
 
 import { Button } from '@/ui';
 
@@ -20,6 +22,8 @@ export function LoginPage() {
     handleSubmit,
   } = useLoginForm();
 
+  const forgot = useForgotPasswordForm();
+  const [showForgot, setShowForgot] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   if (isLoading) return null;
@@ -62,6 +66,11 @@ export function LoginPage() {
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     handleSubmit();
+  };
+
+  const onForgotSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    forgot.handleSubmit();
   };
 
   return (
@@ -113,6 +122,47 @@ export function LoginPage() {
               Iniciar Sesión
             </Button>
           </form>
+
+          <button
+            type="button"
+            className="auth-forgot-toggle"
+            onClick={() => setShowForgot((visible) => !visible)}
+          >
+            Olvidé mi contraseña
+          </button>
+
+          {showForgot && (
+            <div className="auth-forgot-section">
+              <h3 className="auth-forgot-title">Recuperar contraseña</h3>
+              {forgot.error && <div className="auth-error-message">{forgot.error}</div>}
+              {forgot.success ? (
+                <div className="auth-success-message">
+                  Si el email existe, te mandamos el link de recuperación.
+                </div>
+              ) : (
+                <form onSubmit={onForgotSubmit} className="auth-form auth-forgot-form">
+                  <div className="auth-input-group">
+                    <input
+                      type="email"
+                      placeholder="Email de recuperación"
+                      value={forgot.email}
+                      onChange={(e) => forgot.setEmail(e.target.value)}
+                      className="auth-input"
+                      autoComplete="email"
+                    />
+                  </div>
+
+                  <Button
+                    type="submit"
+                    loading={forgot.loading}
+                    className="auth-submit-btn"
+                  >
+                    Enviar link de recuperación
+                  </Button>
+                </form>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

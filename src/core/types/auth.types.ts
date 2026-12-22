@@ -44,3 +44,48 @@ export interface AuthState {
   logout: () => void;
   getCurrentStudioId: () => string | null;
 }
+
+// T3 auth pages types
+
+export interface UseRegisterFormOptions {
+  initialEmail?: string;
+}
+
+export interface UseRegisterFormResult {
+  email: string;
+  fullName: string;
+  password: string;
+  confirmPassword: string;
+  loading: boolean;
+  error: string;
+  success: boolean;
+  signedIn: boolean;
+  alreadyRegistered: boolean;
+  setEmail: (value: string) => void;
+  setFullName: (value: string) => void;
+  setPassword: (value: string) => void;
+  setConfirmPassword: (value: string) => void;
+  handleSubmit: () => Promise<void>;
+}
+
+export interface UseResetPasswordFormResult {
+  checkingSession: boolean;
+  hasSession: boolean;
+  password: string;
+  confirmPassword: string;
+  loading: boolean;
+  error: string;
+  success: boolean;
+  setPassword: (value: string) => void;
+  setConfirmPassword: (value: string) => void;
+  handleSubmit: () => Promise<void>;
+}
+
+export interface UseForgotPasswordFormResult {
+  email: string;
+  loading: boolean;
+  error: string;
+  success: boolean;
+  setEmail: (value: string) => void;
+  handleSubmit: () => Promise<void>;
+}

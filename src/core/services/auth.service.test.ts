@@ -16,6 +16,7 @@ const { mockFrom, mockAuth } = vi.hoisted(() => {
     getSession: vi.fn(),
     onAuthStateChange: vi.fn(),
     resetPasswordForEmail: vi.fn(),
+    updateUser: vi.fn(),
   };
 
   return { mockFrom, mockAuth };
@@ -167,6 +168,32 @@ describe('authService', () => {
       await expect(
         authService.resetPasswordForEmail('user@test.com', 'https://app.test/reset-password'),
       ).rejects.toThrow('Rate limit exceeded');
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // updatePassword
+  // ────────────────────────────────────────────
+  describe('updatePassword', () => {
+    it('debería actualizar la contraseña del usuario autenticado', async () => {
+      const mockData = { user: { id: '1', email: 'test@test.com' } };
+      mockAuth.updateUser.mockResolvedValue({ data: mockData, error: null });
+
+      const result = await authService.updatePassword('nuevaClave123');
+
+      expect(result).toEqual(mockData);
+      expect(mockAuth.updateUser).toHaveBeenCalledWith({ password: 'nuevaClave123' });
+    });
+
+    it('debería lanzar error si la actualización falla', async () => {
+      mockAuth.updateUser.mockResolvedValue({
+        data: null,
+        error: new Error('New password should be different from the old password'),
+      });
+
+      await expect(authService.updatePassword('nuevaClave123')).rejects.toThrow(
+        'New password should be different from the old password',
+      );
     });
   });
 

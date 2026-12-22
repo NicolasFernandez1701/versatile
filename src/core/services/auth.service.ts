@@ -61,6 +61,15 @@ export const authService = {
     if (error) throw error;
   },
 
+  /**
+   * Updates the password of the user in the current recovery session.
+   */
+  async updatePassword(newPassword: string) {
+    const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    return data;
+  },
+
   async getCurrentUser(): Promise<AppUser | null> {
     const {
       data: { session },

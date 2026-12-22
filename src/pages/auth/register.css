@@ -1,0 +1,38 @@
+.auth-footer {
+  margin-top: 1.5rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.auth-link {
+  color: var(--primary-color);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-link:hover {
+  text-decoration: underline;
+}
+
+.auth-hint {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.auth-field-hint {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.auth-success-message {
+  background-color: rgba(76, 175, 80, 0.12);
+  color: var(--success-color);
+  padding: 1rem;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  border-left: 3px solid var(--success-color);
+  line-height: 1.5;
+}

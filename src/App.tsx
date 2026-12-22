@@ -4,6 +4,8 @@ import { authService } from '@/core/services';
 import { useAuthStore } from './core/store/useAuthStore';
 import { useThemeStore } from './core/store/useThemeStore';
 import { LoginPage } from './pages/auth/LoginPage';
+import { RegisterPage } from './pages/auth/RegisterPage';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { OnboardingPage } from './pages/onboarding/OnboardingPage';
 import { TeacherOnboardingPage } from './pages/onboarding/TeacherOnboardingPage';
 import { ProtectedRoute } from './ui/ProtectedRoute';
@@ -94,6 +96,8 @@ export default function App() {
         <Routes>
           {/* Rutas Públicas */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           {/* Rutas de Onboarding (Protegidas pero para cualquier rol que le falte onboarding) */}
           <Route element={<ProtectedRoute />}>

@@ -8,6 +8,7 @@ import { LoginPage } from './LoginPage';
 const mockNavigateCall = vi.hoisted(() => vi.fn());
 const mockLogin = vi.hoisted(() => vi.fn());
 const mockLogout = vi.hoisted(() => vi.fn());
+const mockResetPasswordForEmail = vi.hoisted(() => vi.fn());
 
 const mockAuthStore = vi.hoisted(() => ({
   isAuthenticated: false,
@@ -26,7 +27,11 @@ vi.mock('@/core/store/useAuthStore', () => ({
 }));
 
 vi.mock('@/core/services', () => ({
-  authService: { login: mockLogin, logout: mockLogout },
+  authService: {
+    login: mockLogin,
+    logout: mockLogout,
+    resetPasswordForEmail: mockResetPasswordForEmail,
+  },
 }));
 
 vi.mock('react-router-dom', async () => {
@@ -189,5 +194,55 @@ describe('LoginPage', () => {
 
     fireEvent.click(toggleBtn);
     expect(passwordInput).toHaveAttribute('type', 'password');
+  });
+
+  // ── test 11: forgot password section opens ──
+
+  it('abre la sección de recuperación al hacer click en Olvidé mi contraseña', () => {
+    renderPage();
+
+    expect(screen.queryByPlaceholderText('Email de recuperación')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Olvidé mi contraseña' }));
+
+    expect(screen.getByPlaceholderText('Email de recuperación')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Enviar link de recuperación' }),
+    ).toBeInTheDocument();
+  });
+
+  // ── test 12: forgot password validation ──
+
+  it('valida el email de recuperación antes de llamar al servicio', () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Olvidé mi contraseña' }));
+    fireEvent.change(screen.getByPlaceholderText('Email de recuperación'), {
+      target: { value: 'no-es-un-email' },
+    });
+    fireEvent.submit(document.querySelector('.auth-forgot-form')!);
+
+    expect(screen.getByText('Ingresá un email válido.')).toBeInTheDocument();
+    expect(mockResetPasswordForEmail).not.toHaveBeenCalled();
+  });
+
+  // ── test 13: forgot password calls service with redirectTo ──
+
+  it('solicita el email de recuperación con el redirectTo de /reset-password', async () => {
+    mockResetPasswordForEmail.mockResolvedValueOnce(undefined);
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Olvidé mi contraseña' }));
+    fireEvent.change(screen.getByPlaceholderText('Email de recuperación'), {
+      target: { value: 'user@test.com' },
+    });
+    fireEvent.submit(document.querySelector('.auth-forgot-form')!);
+
+    expect(await screen.findByText('Si el email existe, te mandamos el link de recuperación.'))
+      .toBeInTheDocument();
+    expect(mockResetPasswordForEmail).toHaveBeenCalledWith(
+      'user@test.com',
+      `${window.location.origin}/reset-password`,
+    );
   });
 });
