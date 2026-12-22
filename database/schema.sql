@@ -18,6 +18,8 @@ DROP TABLE IF EXISTS public.plan_activities CASCADE;
 DROP TABLE IF EXISTS public.teacher_details CASCADE;
 DROP TABLE IF EXISTS public.specialties CASCADE;
 DROP TABLE IF EXISTS public.student_details CASCADE;
+-- studio_invitations references studios, so it must be dropped before them
+DROP TABLE IF EXISTS public.studio_invitations CASCADE;
 -- studio_members must be dropped before profiles (FK: studio_members.user_id -> profiles.id)
 DROP TABLE IF EXISTS public.studio_members CASCADE;
 -- studios must be dropped before profiles dependencies are removed
@@ -105,6 +107,35 @@ CREATE TABLE public.studio_members (
 
 -- Index to speed up the auth_studio_ids() lookup (critical for RLS performance)
 CREATE INDEX idx_studio_members_user ON public.studio_members(user_id);
+
+-- ==========================================
+-- 6b. STUDIO INVITATIONS TABLE (migration 010)
+-- ==========================================
+-- Invitations are the ONLY way to obtain a role. handle_new_user consumes a
+-- pending row to resolve role + studio_id server-side; the client can never
+-- pick either of them at signup.
+CREATE TABLE public.studio_invitations (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- Normalized at write time: create_member_invitation lower()+trim()s the
+    -- email and the CHECK rejects any non-normalized value.
+    email       TEXT        NOT NULL CHECK (email = lower(email) AND email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+    studio_id   UUID        NOT NULL REFERENCES public.studios(id) ON DELETE CASCADE,
+    role        TEXT        NOT NULL CHECK (role IN ('teacher', 'student')),
+    created_by  UUID        REFERENCES auth.users(id),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    expires_at  TIMESTAMPTZ NOT NULL DEFAULT now() + interval '7 days',
+    consumed_at TIMESTAMPTZ
+);
+
+-- One unconsumed invitation per (email, studio). Also the lookup index used by
+-- handle_new_user (leading column is lower(email)).
+CREATE UNIQUE INDEX idx_studio_invitations_unique_unconsumed
+    ON public.studio_invitations (lower(email), studio_id)
+    WHERE consumed_at IS NULL;
+
+-- Supports admin listings and the consume path by studio.
+CREATE INDEX idx_studio_invitations_studio
+    ON public.studio_invitations (studio_id);
 
 -- ==========================================
 -- 7. STUDENT DETAILS TABLE
@@ -294,21 +325,42 @@ CREATE TRIGGER update_plans_updated_at
     FOR EACH ROW
     EXECUTE PROCEDURE public.update_updated_at_column();
 
--- B. Auto-create profile + studio membership on Auth signup
---    Expects raw_user_meta_data to include: full_name, role, phone, studio_id
+-- B. Auto-create profile + studio membership on Auth signup (migration 010)
+--    Invitation-only: role and studio_id are resolved ONLY from a pending
+--    public.studio_invitations row matching the signup email. The metadata
+--    fields raw_user_meta_data.role and .studio_id are ignored entirely; only
+--    full_name and phone are still read from it.
+--    No valid invitation => the trigger raises, aborting the auth.users insert,
+--    so the signup is rejected by construction.
+--    The invitation is marked consumed in the same transaction as the profile
+--    creation: either both happen or neither does.
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 DECLARE
-    v_studio_id UUID;
-    v_role      VARCHAR(20);
+    v_invitation_id UUID;
+    v_studio_id     UUID;
+    v_role          VARCHAR(20);
 BEGIN
-    -- Require studio_id — every user MUST belong to a studio
-    v_studio_id := (NEW.raw_user_meta_data->>'studio_id')::UUID;
-    IF v_studio_id IS NULL THEN
-        RAISE EXCEPTION 'studio_id is required in raw_user_meta_data';
+    -- Resolve the pending invitation. FOR UPDATE locks the row so two
+    -- concurrent signups for the same email cannot consume the same invitation.
+    SELECT si.id, si.studio_id, si.role
+      INTO v_invitation_id, v_studio_id, v_role
+      FROM public.studio_invitations si
+     WHERE lower(si.email) = lower(NEW.email)
+       AND si.consumed_at IS NULL
+       AND si.expires_at > now()
+     ORDER BY si.created_at DESC
+     LIMIT 1
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Solo se puede registrarse con una invitación pendiente. Solicitá una al administrador de tu estudio.';
     END IF;
 
-    v_role      := COALESCE(NEW.raw_user_meta_data->>'role', 'student');
+    -- Consume the invitation atomically inside the signup transaction.
+    UPDATE public.studio_invitations
+       SET consumed_at = now()
+     WHERE id = v_invitation_id;
 
     -- Create the public profile (role kept for backward-compat during transition)
     INSERT INTO public.profiles (id, full_name, role, email, phone, studio_id)
@@ -328,7 +380,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
@@ -426,13 +478,50 @@ CREATE POLICY studio_members_select ON public.studio_members
     FOR SELECT TO authenticated
     USING (studio_id = ANY(SELECT public.auth_studio_ids()));
 
--- Allow members to insert themselves into studios they already belong to.
--- App-level logic enforces that only admins can add themselves as teachers.
-CREATE POLICY studio_members_insert_self ON public.studio_members
+-- migration 010: the client INSERT path was revoked (policy dropped). With RLS
+-- enabled and no INSERT policy, authenticated client inserts are denied. The
+-- only remaining write paths are SECURITY DEFINER functions (handle_new_user,
+-- link_self_as_teacher) and service_role.
+
+-- studio_invitations (migration 010): admins of the studio can read, create and
+-- delete invitations of their own studio. No other access, no UPDATE policy
+-- (consumption only happens inside SECURITY DEFINER functions).
+ALTER TABLE public.studio_invitations ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY studio_invitations_admin_select ON public.studio_invitations
+    FOR SELECT TO authenticated
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = studio_invitations.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
+
+CREATE POLICY studio_invitations_admin_insert ON public.studio_invitations
     FOR INSERT TO authenticated
     WITH CHECK (
-        user_id = auth.uid()
-        AND studio_id = ANY(SELECT public.auth_studio_ids())
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = studio_invitations.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
+
+CREATE POLICY studio_invitations_admin_delete ON public.studio_invitations
+    FOR DELETE TO authenticated
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = studio_invitations.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
     );
 
 -- profiles: members can read profiles of anyone in their studio
@@ -448,9 +537,17 @@ CREATE POLICY profiles_select ON public.profiles
         )
     );
 
+-- migration 010: column grants are the real guard. authenticated can only
+-- UPDATE full_name and phone on profiles; role, studio_id, plan_id,
+-- plan_expiration_date, promotion_* and has_completed_onboarding become
+-- client-immutable and change only through SECURITY DEFINER RPCs.
+REVOKE UPDATE ON public.profiles FROM authenticated;
+GRANT UPDATE (full_name, phone) ON public.profiles TO authenticated;
+
 CREATE POLICY profiles_update_own ON public.profiles
     FOR UPDATE TO authenticated
-    USING (id = auth.uid());
+    USING (id = auth.uid())
+    WITH CHECK (id = auth.uid());
 
 CREATE POLICY profiles_update_admin ON public.profiles
     FOR UPDATE TO authenticated
@@ -465,213 +562,582 @@ CREATE POLICY profiles_update_admin ON public.profiles
     );
 
 -- plans
+-- migration 010: SELECT stays member-wide; writes become admin-of-studio only.
 ALTER TABLE public.plans ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY plans_tenant_select ON public.plans
     FOR SELECT TO authenticated
     USING (studio_id = ANY(SELECT public.auth_studio_ids()));
 
-CREATE POLICY plans_tenant_insert ON public.plans
+CREATE POLICY plans_admin_insert ON public.plans
     FOR INSERT TO authenticated
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = plans.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY plans_tenant_update ON public.plans
+CREATE POLICY plans_admin_update ON public.plans
     FOR UPDATE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()))
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = plans.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = plans.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY plans_tenant_delete ON public.plans
+CREATE POLICY plans_admin_delete ON public.plans
     FOR DELETE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = plans.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
 -- plan_activities
+-- migration 010: SELECT stays member-wide; writes become admin-of-studio only.
 ALTER TABLE public.plan_activities ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY plan_activities_tenant_select ON public.plan_activities
     FOR SELECT TO authenticated
     USING (studio_id = ANY(SELECT public.auth_studio_ids()));
 
-CREATE POLICY plan_activities_tenant_insert ON public.plan_activities
+CREATE POLICY plan_activities_admin_insert ON public.plan_activities
     FOR INSERT TO authenticated
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = plan_activities.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY plan_activities_tenant_update ON public.plan_activities
+CREATE POLICY plan_activities_admin_update ON public.plan_activities
     FOR UPDATE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()))
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = plan_activities.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = plan_activities.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY plan_activities_tenant_delete ON public.plan_activities
+CREATE POLICY plan_activities_admin_delete ON public.plan_activities
     FOR DELETE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = plan_activities.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
 -- specialties
+-- migration 010: SELECT stays member-wide; writes become admin-of-studio only.
 ALTER TABLE public.specialties ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY specialties_tenant_select ON public.specialties
     FOR SELECT TO authenticated
     USING (studio_id = ANY(SELECT public.auth_studio_ids()));
 
-CREATE POLICY specialties_tenant_insert ON public.specialties
-    FOR INSERT TO authenticated
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
-
-CREATE POLICY specialties_tenant_update ON public.specialties
-    FOR UPDATE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()))
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
-
-CREATE POLICY specialties_tenant_delete ON public.specialties
-    FOR DELETE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
-
--- student_details: access via JOIN to profiles -> studio_members
-ALTER TABLE public.student_details ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY student_details_tenant_select ON public.student_details
-    FOR SELECT TO authenticated
-    USING (
-        profile_id IN (
-            SELECT sm.user_id
-            FROM   public.studio_members sm
-            WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
-        )
-    );
-
-CREATE POLICY student_details_tenant_insert ON public.student_details
+CREATE POLICY specialties_admin_insert ON public.specialties
     FOR INSERT TO authenticated
     WITH CHECK (
-        profile_id IN (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = specialties.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
+
+CREATE POLICY specialties_admin_update ON public.specialties
+    FOR UPDATE TO authenticated
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = specialties.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = specialties.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
+
+CREATE POLICY specialties_admin_delete ON public.specialties
+    FOR DELETE TO authenticated
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = specialties.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
+
+-- student_details: access via JOIN to profiles -> studio_members
+-- migration 010: SELECT is admin/teacher of the studio OR own row (student
+-- self-scope); INSERT/UPDATE are admin-of-studio only. Tenant scope is kept.
+ALTER TABLE public.student_details ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY student_details_select ON public.student_details
+    FOR SELECT TO authenticated
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND (
+            EXISTS (
+                SELECT 1 FROM public.studio_members sm
+                WHERE sm.studio_id = student_details.studio_id
+                  AND sm.user_id   = auth.uid()
+                  AND sm.role      IN ('admin', 'teacher')
+            )
+            OR EXISTS (
+                SELECT 1 FROM public.profiles p
+                WHERE p.id = student_details.profile_id
+                  AND p.id = auth.uid()
+            )
+        )
+    );
+
+CREATE POLICY student_details_admin_insert ON public.student_details
+    FOR INSERT TO authenticated
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND profile_id IN (
             SELECT sm.user_id
             FROM   public.studio_members sm
             WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
         )
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = student_details.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
     );
 
-CREATE POLICY student_details_tenant_update ON public.student_details
+CREATE POLICY student_details_admin_update ON public.student_details
     FOR UPDATE TO authenticated
     USING (
-        profile_id IN (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND profile_id IN (
             SELECT sm.user_id
             FROM   public.studio_members sm
             WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = student_details.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND profile_id IN (
+            SELECT sm.user_id
+            FROM   public.studio_members sm
+            WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = student_details.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
         )
     );
 
 -- teacher_details: access via JOIN to profiles -> studio_members
+-- migration 010: SELECT is admin/teacher of the studio OR own row (teacher
+-- self-scope); INSERT/UPDATE are admin-of-studio only. Tenant scope is kept.
 ALTER TABLE public.teacher_details ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY teacher_details_tenant_select ON public.teacher_details
+CREATE POLICY teacher_details_select ON public.teacher_details
     FOR SELECT TO authenticated
     USING (
-        profile_id IN (
-            SELECT sm.user_id
-            FROM   public.studio_members sm
-            WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND (
+            EXISTS (
+                SELECT 1 FROM public.studio_members sm
+                WHERE sm.studio_id = teacher_details.studio_id
+                  AND sm.user_id   = auth.uid()
+                  AND sm.role      IN ('admin', 'teacher')
+            )
+            OR EXISTS (
+                SELECT 1 FROM public.profiles p
+                WHERE p.id = teacher_details.profile_id
+                  AND p.id = auth.uid()
+            )
         )
     );
 
-CREATE POLICY teacher_details_tenant_insert ON public.teacher_details
+CREATE POLICY teacher_details_admin_insert ON public.teacher_details
     FOR INSERT TO authenticated
     WITH CHECK (
-        profile_id IN (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND profile_id IN (
             SELECT sm.user_id
             FROM   public.studio_members sm
             WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
         )
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = teacher_details.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
     );
 
-CREATE POLICY teacher_details_tenant_update ON public.teacher_details
+CREATE POLICY teacher_details_admin_update ON public.teacher_details
     FOR UPDATE TO authenticated
     USING (
-        profile_id IN (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND profile_id IN (
             SELECT sm.user_id
             FROM   public.studio_members sm
             WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = teacher_details.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND profile_id IN (
+            SELECT sm.user_id
+            FROM   public.studio_members sm
+            WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = teacher_details.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
         )
     );
 
 -- classes
+-- migration 010: SELECT stays member-wide; writes become admin-of-studio only.
 ALTER TABLE public.classes ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY classes_tenant_select ON public.classes
     FOR SELECT TO authenticated
     USING (studio_id = ANY(SELECT public.auth_studio_ids()));
 
-CREATE POLICY classes_tenant_insert ON public.classes
+CREATE POLICY classes_admin_insert ON public.classes
     FOR INSERT TO authenticated
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = classes.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY classes_tenant_update ON public.classes
+CREATE POLICY classes_admin_update ON public.classes
     FOR UPDATE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()))
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = classes.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = classes.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY classes_tenant_delete ON public.classes
+CREATE POLICY classes_admin_delete ON public.classes
     FOR DELETE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = classes.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
 -- enrollments
+-- migration 010: SELECT stays member-wide; writes become admin-of-studio only.
+-- Students additionally may self-book (self INSERT/DELETE of own rows within
+-- their own studio); admin keeps full INSERT/UPDATE/DELETE control.
 ALTER TABLE public.enrollments ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY enrollments_tenant_select ON public.enrollments
     FOR SELECT TO authenticated
     USING (studio_id = ANY(SELECT public.auth_studio_ids()));
 
-CREATE POLICY enrollments_tenant_insert ON public.enrollments
+CREATE POLICY enrollments_admin_insert ON public.enrollments
     FOR INSERT TO authenticated
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = enrollments.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY enrollments_tenant_update ON public.enrollments
+CREATE POLICY enrollments_admin_update ON public.enrollments
     FOR UPDATE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()))
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = enrollments.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = enrollments.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY enrollments_tenant_delete ON public.enrollments
+CREATE POLICY enrollments_admin_delete ON public.enrollments
     FOR DELETE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = enrollments.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
+
+-- Student self-booking: DELETE of own enrollment stays a self-scoped policy;
+-- self INSERT is replaced by the SECURITY DEFINER RPC self_enroll(p_class_id)
+-- (migration 010, section 17), which derives studio_id from the class, forces
+-- attendance_status = 'pending' and plan_id = NULL, and rejects duplicates.
+-- Admin policies above remain in force (admin keeps full control, e.g. freeing
+-- the spot of an absent student).
+CREATE POLICY enrollments_self_delete ON public.enrollments
+    FOR DELETE TO authenticated
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = enrollments.student_id
+              AND p.id = auth.uid()
+        )
+        AND EXISTS (
+            SELECT 1 FROM public.classes c
+            WHERE c.id = enrollments.class_id
+              AND c.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+    );
 
 -- payments
+-- migration 010: SELECT is admin/teacher of the studio OR own rows (student
+-- self-scope); writes become admin-of-studio only. Tenant scope is kept.
 ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY payments_tenant_select ON public.payments
+CREATE POLICY payments_select ON public.payments
     FOR SELECT TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND (
+            EXISTS (
+                SELECT 1 FROM public.studio_members sm
+                WHERE sm.studio_id = payments.studio_id
+                  AND sm.user_id   = auth.uid()
+                  AND sm.role      IN ('admin', 'teacher')
+            )
+            OR EXISTS (
+                SELECT 1 FROM public.profiles p
+                WHERE p.id = payments.student_id
+                  AND p.id = auth.uid()
+            )
+        )
+    );
 
-CREATE POLICY payments_tenant_insert ON public.payments
+CREATE POLICY payments_admin_insert ON public.payments
     FOR INSERT TO authenticated
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = payments.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY payments_tenant_update ON public.payments
+CREATE POLICY payments_admin_update ON public.payments
     FOR UPDATE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()))
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = payments.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = payments.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY payments_tenant_delete ON public.payments
+CREATE POLICY payments_admin_delete ON public.payments
     FOR DELETE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = payments.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
 -- commissions
+-- migration 010: SELECT is admin of the studio (studio-wide) OR own rows
+-- (teacher self-scope); writes become admin-of-studio only.
 ALTER TABLE public.commissions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY commissions_tenant_select ON public.commissions
+CREATE POLICY commissions_select ON public.commissions
     FOR SELECT TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND (
+            EXISTS (
+                SELECT 1 FROM public.studio_members sm
+                WHERE sm.studio_id = commissions.studio_id
+                  AND sm.user_id   = auth.uid()
+                  AND sm.role      = 'admin'
+            )
+            OR EXISTS (
+                SELECT 1 FROM public.profiles p
+                WHERE p.id = commissions.teacher_id
+                  AND p.id = auth.uid()
+            )
+        )
+    );
 
-CREATE POLICY commissions_tenant_insert ON public.commissions
+CREATE POLICY commissions_admin_insert ON public.commissions
     FOR INSERT TO authenticated
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = commissions.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY commissions_tenant_update ON public.commissions
+CREATE POLICY commissions_admin_update ON public.commissions
     FOR UPDATE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()))
-    WITH CHECK (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = commissions.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    )
+    WITH CHECK (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = commissions.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
-CREATE POLICY commissions_tenant_delete ON public.commissions
+CREATE POLICY commissions_admin_delete ON public.commissions
     FOR DELETE TO authenticated
-    USING (studio_id = ANY(SELECT public.auth_studio_ids()));
+    USING (
+        studio_id = ANY(SELECT public.auth_studio_ids())
+        AND EXISTS (
+            SELECT 1 FROM public.studio_members sm
+            WHERE sm.studio_id = commissions.studio_id
+              AND sm.user_id   = auth.uid()
+              AND sm.role      = 'admin'
+        )
+    );
 
 -- plan_changes (migration 003): visible to members of any studio the viewer
--- belongs to, resolved through the profile's memberships
+-- belongs to, resolved through the profile's memberships.
+-- migration 010: writes become admin-of-studio only, scoped through the target
+-- profile's membership to the studio where the caller holds admin. Normal
+-- writes go through the admin-guarded SECURITY DEFINER RPCs (record_payment,
+-- assign_student_plan), which bypass RLS.
 ALTER TABLE public.plan_changes ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY plan_changes_tenant_select ON public.plan_changes
@@ -684,13 +1150,60 @@ CREATE POLICY plan_changes_tenant_select ON public.plan_changes
         )
     );
 
-CREATE POLICY plan_changes_tenant_insert ON public.plan_changes
+CREATE POLICY plan_changes_admin_insert ON public.plan_changes
     FOR INSERT TO authenticated
     WITH CHECK (
-        profile_id IN (
-            SELECT sm.user_id
-            FROM   public.studio_members sm
-            WHERE  sm.studio_id = ANY(SELECT public.auth_studio_ids())
+        EXISTS (
+            SELECT 1
+            FROM   public.studio_members target
+            JOIN   public.studio_members me
+              ON me.studio_id = target.studio_id
+             AND me.user_id   = auth.uid()
+             AND me.role      = 'admin'
+            WHERE target.user_id = plan_changes.profile_id
+              AND target.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+    );
+
+CREATE POLICY plan_changes_admin_update ON public.plan_changes
+    FOR UPDATE TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1
+            FROM   public.studio_members target
+            JOIN   public.studio_members me
+              ON me.studio_id = target.studio_id
+             AND me.user_id   = auth.uid()
+             AND me.role      = 'admin'
+            WHERE target.user_id = plan_changes.profile_id
+              AND target.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1
+            FROM   public.studio_members target
+            JOIN   public.studio_members me
+              ON me.studio_id = target.studio_id
+             AND me.user_id   = auth.uid()
+             AND me.role      = 'admin'
+            WHERE target.user_id = plan_changes.profile_id
+              AND target.studio_id = ANY(SELECT public.auth_studio_ids())
+        )
+    );
+
+CREATE POLICY plan_changes_admin_delete ON public.plan_changes
+    FOR DELETE TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1
+            FROM   public.studio_members target
+            JOIN   public.studio_members me
+              ON me.studio_id = target.studio_id
+             AND me.user_id   = auth.uid()
+             AND me.role      = 'admin'
+            WHERE target.user_id = plan_changes.profile_id
+              AND target.studio_id = ANY(SELECT public.auth_studio_ids())
         )
     );
 
@@ -730,6 +1243,7 @@ CREATE POLICY push_subscriptions_delete_own ON public.push_subscriptions
 
 -- get_financial_balance: now studio-scoped
 -- Validates p_studio_id is one the caller belongs to (security boundary).
+-- migration 010: also requires an admin membership in p_studio_id.
 CREATE OR REPLACE FUNCTION public.get_financial_balance(
     query_year  INT,
     query_month INT,
@@ -738,6 +1252,7 @@ CREATE OR REPLACE FUNCTION public.get_financial_balance(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public
 AS $$
 DECLARE
     result JSONB;
@@ -745,6 +1260,17 @@ BEGIN
     -- Guard: caller must belong to the requested studio
     IF p_studio_id NOT IN (SELECT public.auth_studio_ids()) THEN
         RAISE EXCEPTION 'Access denied: studio not accessible to current user';
+    END IF;
+
+    -- Guard: caller must hold an admin membership in the requested studio
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members me
+        WHERE  me.studio_id = p_studio_id
+          AND  me.user_id   = auth.uid()
+          AND  me.role      = 'admin'
+    ) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio puede consultar el balance financiero';
     END IF;
 
     SELECT jsonb_build_object(
@@ -792,6 +1318,9 @@ BEGIN
     RETURN result;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.get_financial_balance(INT, INT, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_financial_balance(INT, INT, UUID) TO authenticated;
 
 -- unlink_studio_member: studio-scoped member unlinking (atomic)
 -- Unassigns the classes taught inside the studio and removes the memberships in a
@@ -877,6 +1406,10 @@ BEGIN
 END;
 $$;
 
+-- Legacy RPC grant hygiene: called by authenticated users only.
+REVOKE ALL ON FUNCTION public.unlink_studio_member(UUID, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.unlink_studio_member(UUID, UUID) TO authenticated;
+
 -- save_teacher_onboarding_details: server-derived studio_id for teacher onboarding
 -- Derives studio_id from auth_studio_ids() instead of trusting the client store,
 -- and upserts so a retried submit never hits a duplicate primary key.
@@ -944,6 +1477,457 @@ BEGIN
 END;
 $$;
 
+-- Legacy RPC grant hygiene: called by authenticated users only.
+REVOKE ALL ON FUNCTION public.save_teacher_onboarding_details(VARCHAR, DATE, UUID[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.save_teacher_onboarding_details(VARCHAR, DATE, UUID[]) TO authenticated;
+
+-- link_self_as_teacher (migration 010): admin-guarded replacement for the
+-- revoked client INSERT on studio_members. Replaces the owner flow "add me as
+-- teacher of my own studio": the caller must already hold an admin membership
+-- in p_studio_id, and re-linking is a no-op (ON CONFLICT DO NOTHING).
+CREATE OR REPLACE FUNCTION public.link_self_as_teacher(p_studio_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_is_admin BOOLEAN;
+BEGIN
+    -- Guard: caller must hold an admin membership in the requested studio
+    SELECT EXISTS (
+        SELECT 1
+        FROM   public.studio_members me
+        WHERE  me.studio_id = p_studio_id
+          AND  me.user_id   = auth.uid()
+          AND  me.role      = 'admin'
+    ) INTO v_is_admin;
+
+    IF NOT COALESCE(v_is_admin, false) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio puede agregarse como profesor';
+    END IF;
+
+    INSERT INTO public.studio_members (studio_id, user_id, role)
+    VALUES (p_studio_id, auth.uid(), 'teacher')
+    ON CONFLICT (studio_id, user_id, role) DO NOTHING;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.link_self_as_teacher(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.link_self_as_teacher(UUID) TO authenticated;
+
+-- create_member_invitation (migration 010): admin-guarded invitation creation.
+-- Normalizes the email to lower+trim, refuses to invite an email that already
+-- has a membership in the studio, and expires any previous unconsumed
+-- invitation for the same email+studio so the unique partial index never blocks
+-- a re-invite.
+CREATE OR REPLACE FUNCTION public.create_member_invitation(
+    p_email     TEXT,
+    p_role      TEXT,
+    p_studio_id UUID
+)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_email         TEXT;
+    v_invitation_id UUID;
+BEGIN
+    -- Guard: caller must hold an admin membership in the requested studio
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members me
+        WHERE  me.studio_id = p_studio_id
+          AND  me.user_id   = auth.uid()
+          AND  me.role      = 'admin'
+    ) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio puede crear invitaciones';
+    END IF;
+
+    -- Guard: only teacher/student can be invited (admin is never self-assigned)
+    IF p_role IS NULL OR p_role NOT IN ('teacher', 'student') THEN
+        RAISE EXCEPTION 'Rol inválido: debe ser teacher o student';
+    END IF;
+
+    v_email := lower(trim(COALESCE(p_email, '')));
+
+    IF v_email = '' THEN
+        RAISE EXCEPTION 'El email es obligatorio';
+    END IF;
+
+    -- Guard: the email must not already belong to a member of this studio
+    IF EXISTS (
+        SELECT 1
+        FROM   public.profiles p
+        JOIN   public.studio_members sm ON sm.user_id = p.id
+        WHERE  sm.studio_id = p_studio_id
+          AND  lower(p.email) = v_email
+    ) THEN
+        RAISE EXCEPTION 'Ese email ya pertenece a un miembro del estudio';
+    END IF;
+
+    -- Expire previous unconsumed invitations for the same email+studio
+    UPDATE public.studio_invitations
+       SET consumed_at = now()
+     WHERE studio_id = p_studio_id
+       AND lower(email) = v_email
+       AND consumed_at IS NULL;
+
+    INSERT INTO public.studio_invitations (email, studio_id, role, created_by)
+    VALUES (v_email, p_studio_id, p_role, auth.uid())
+    RETURNING id INTO v_invitation_id;
+
+    RETURN v_invitation_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_member_invitation(TEXT, TEXT, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_member_invitation(TEXT, TEXT, UUID) TO authenticated;
+
+-- complete_onboarding (migration 010): self-guarded replacement for the direct
+-- client update of profiles.has_completed_onboarding, which is no longer
+-- writable through the column grant on profiles.
+CREATE OR REPLACE FUNCTION public.complete_onboarding()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    UPDATE public.profiles
+       SET has_completed_onboarding = true
+     WHERE id = auth.uid();
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.complete_onboarding() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.complete_onboarding() TO authenticated;
+
+-- mark_attendance (migration 010): teacher of the class OR admin of the
+-- enrollment's studio. A column GRANT cannot differ per row, so the per-row
+-- permission lives in this RPC instead of an UPDATE policy on enrollments. Only
+-- attendance_status is touched. Status values mirror the enrollments CHECK
+-- constraint; the client already maps 'present' -> 'attended' before calling.
+CREATE OR REPLACE FUNCTION public.mark_attendance(
+    p_enrollment_id   UUID,
+    p_attendance_status TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    -- Guard: caller must be an admin of the enrollment's studio
+    -- OR the teacher that owns the enrollment's class
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.enrollments e
+        JOIN   public.studio_members me
+          ON me.studio_id = e.studio_id
+         AND me.user_id   = auth.uid()
+         AND me.role      = 'admin'
+        WHERE e.id = p_enrollment_id
+    ) AND NOT EXISTS (
+        SELECT 1
+        FROM   public.enrollments e
+        JOIN   public.classes c ON c.id = e.class_id
+        WHERE e.id = p_enrollment_id
+          AND c.teacher_id = auth.uid()
+          AND c.studio_id = ANY(SELECT public.auth_studio_ids())
+          AND e.studio_id = c.studio_id
+    ) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio o el profesor de la clase puede marcar asistencia';
+    END IF;
+
+    -- Guard: allowed attendance values (enrollments.attendance_status CHECK)
+    IF p_attendance_status IS NULL
+       OR p_attendance_status NOT IN ('pending', 'attended', 'absent', 'cancelled') THEN
+        RAISE EXCEPTION 'Estado de asistencia inválido: debe ser pending, attended, absent o cancelled';
+    END IF;
+
+    UPDATE public.enrollments
+       SET attendance_status = p_attendance_status
+     WHERE id = p_enrollment_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.mark_attendance(UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mark_attendance(UUID, TEXT) TO authenticated;
+
+-- self_enroll (migration 010): replaces the client INSERT policy on enrollments.
+-- A student can only enroll themselves in a class of their own studio;
+-- studio_id is derived from the class (never trusted from the client),
+-- attendance_status is forced to 'pending' and plan_id stays NULL. DELETE of
+-- own enrollment keeps the enrollments_self_delete policy.
+-- T3 note: capacity and per-activity quota checks remain app-level today; this
+-- RPC only enforces self/tenant scope, derived studio_id, pending status and
+-- duplicate prevention.
+CREATE OR REPLACE FUNCTION public.self_enroll(p_class_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_studio_id UUID;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    -- Guard: the class must exist; its studio is the source of truth
+    SELECT c.studio_id INTO v_studio_id
+      FROM public.classes c
+     WHERE c.id = p_class_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'La clase no existe';
+    END IF;
+
+    -- Guard: caller must hold a student membership in the class's studio
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members sm
+        WHERE  sm.studio_id = v_studio_id
+          AND  sm.user_id   = auth.uid()
+          AND  sm.role      = 'student'
+    ) THEN
+        RAISE EXCEPTION 'Solo un alumno del estudio puede inscribirse en esta clase';
+    END IF;
+
+    -- Guard: duplicate enrollment for the same class and day
+    IF EXISTS (
+        SELECT 1
+        FROM   public.enrollments e
+        WHERE  e.student_id       = auth.uid()
+          AND  e.class_id         = p_class_id
+          AND  e.reservation_date = CURRENT_DATE
+    ) THEN
+        RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
+    END IF;
+
+    BEGIN
+        INSERT INTO public.enrollments (
+            studio_id, student_id, class_id, reservation_date,
+            attendance_status, plan_id
+        ) VALUES (
+            v_studio_id, auth.uid(), p_class_id, CURRENT_DATE,
+            'pending', NULL
+        );
+    EXCEPTION WHEN unique_violation THEN
+        RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
+    END;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.self_enroll(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.self_enroll(UUID) TO authenticated;
+
+-- update_member_profile (migration 010): admin-guarded profile edit. The target
+-- profile's studio is resolved through its studio_members rows; the caller must
+-- hold an admin membership in one of them. Only the whitelisted fields are
+-- writable and NULL params leave the existing value untouched.
+-- Known limitation (T3): email is intentionally NOT updatable here. It also
+-- lives in auth.users, so changing profiles.email alone would desync Supabase
+-- Auth. Admin email edits must go through an auth-level flow (deferred).
+CREATE OR REPLACE FUNCTION public.update_member_profile(
+    p_profile_id                UUID,
+    p_full_name                 VARCHAR(150) DEFAULT NULL,
+    p_phone                     VARCHAR(30)  DEFAULT NULL,
+    p_promotion_discount_pct    INTEGER      DEFAULT NULL,
+    p_promotion_expiration_date DATE         DEFAULT NULL
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    -- Guard: caller must be an admin of a studio the target profile belongs to
+    -- (resolved via the target profile's studio_members rows)
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members target
+        JOIN   public.studio_members me
+          ON me.studio_id = target.studio_id
+         AND me.user_id   = auth.uid()
+         AND me.role      = 'admin'
+        WHERE target.user_id = p_profile_id
+    ) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio puede editar perfiles de miembros';
+    END IF;
+
+    -- Only provided (non-NULL) fields are updated. email is excluded on purpose:
+    -- see the known limitation note above.
+    UPDATE public.profiles
+       SET full_name                 = COALESCE(p_full_name, full_name),
+           phone                     = COALESCE(p_phone, phone),
+           promotion_discount_pct    = COALESCE(p_promotion_discount_pct, promotion_discount_pct),
+           promotion_expiration_date = COALESCE(p_promotion_expiration_date, promotion_expiration_date)
+     WHERE id = p_profile_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.update_member_profile(UUID, VARCHAR, VARCHAR, INTEGER, DATE) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.update_member_profile(UUID, VARCHAR, VARCHAR, INTEGER, DATE) TO authenticated;
+
+-- save_student_onboarding_details (migration 010): self-guarded mirror of
+-- save_teacher_onboarding_details. Writes ONLY the caller's own student_details
+-- row (profile_id = auth.uid()) in a studio derived server-side from
+-- auth_studio_ids(); this keeps student onboarding working despite the
+-- admin-only INSERT/UPDATE policies on student_details.
+CREATE OR REPLACE FUNCTION public.save_student_onboarding_details(
+    p_document_id                VARCHAR(50),
+    p_birth_date                 DATE,
+    p_age                        INTEGER,
+    p_address                    VARCHAR(255),
+    p_occupation                 VARCHAR(100),
+    p_emergency_contact_name     VARCHAR(150),
+    p_emergency_contact_phone    VARCHAR(30),
+    p_chronic_diseases           VARCHAR(500),
+    p_allergies                  VARCHAR(500),
+    p_recent_injuries            VARCHAR(500),
+    p_medications                VARCHAR(500),
+    p_medical_certificate_url    VARCHAR(500),
+    p_medical_certificate_status VARCHAR(20),
+    p_currently_active           BOOLEAN,
+    p_training_experience        VARCHAR(100),
+    p_daily_work_activity        VARCHAR(100),
+    p_main_objectives            VARCHAR(100)[],
+    p_preferred_schedule         VARCHAR(50),
+    p_agreed_to_data_protection  BOOLEAN,
+    p_agreed_to_medical_exoneration BOOLEAN,
+    p_agreed_to_facility_rules   BOOLEAN,
+    p_agreed_to_image_rights     BOOLEAN
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_studio_id UUID;
+    v_studios   UUID[];
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    v_studios := ARRAY(SELECT public.auth_studio_ids());
+
+    -- Guard: the caller must belong to at least one studio
+    IF COALESCE(array_length(v_studios, 1), 0) = 0 THEN
+        RAISE EXCEPTION 'Access denied: user does not belong to any studio';
+    END IF;
+
+    -- Prefer the studio where the caller holds a student membership; fall back
+    -- to their only studio when the student membership has not been created yet.
+    SELECT sm.studio_id INTO v_studio_id
+      FROM public.studio_members sm
+     WHERE sm.user_id   = auth.uid()
+       AND sm.studio_id = ANY(v_studios)
+       AND sm.role      = 'student'
+     ORDER BY sm.created_at
+     LIMIT 1;
+
+    IF v_studio_id IS NULL THEN
+        v_studio_id := v_studios[1];
+    END IF;
+
+    INSERT INTO public.student_details (
+        profile_id,
+        studio_id,
+        document_id,
+        birth_date,
+        age,
+        address,
+        occupation,
+        emergency_contact_name,
+        emergency_contact_phone,
+        chronic_diseases,
+        allergies,
+        recent_injuries,
+        medications,
+        medical_certificate_url,
+        medical_certificate_status,
+        currently_active,
+        training_experience,
+        daily_work_activity,
+        main_objectives,
+        preferred_schedule,
+        agreed_to_data_protection,
+        agreed_to_medical_exoneration,
+        agreed_to_facility_rules,
+        agreed_to_image_rights
+    )
+    VALUES (
+        auth.uid(),
+        v_studio_id,
+        p_document_id,
+        p_birth_date,
+        p_age,
+        p_address,
+        p_occupation,
+        p_emergency_contact_name,
+        p_emergency_contact_phone,
+        p_chronic_diseases,
+        p_allergies,
+        p_recent_injuries,
+        p_medications,
+        p_medical_certificate_url,
+        p_medical_certificate_status,
+        p_currently_active,
+        p_training_experience,
+        p_daily_work_activity,
+        COALESCE(p_main_objectives, '{}'::VARCHAR[]),
+        p_preferred_schedule,
+        p_agreed_to_data_protection,
+        p_agreed_to_medical_exoneration,
+        p_agreed_to_facility_rules,
+        p_agreed_to_image_rights
+    )
+    ON CONFLICT (profile_id) DO UPDATE
+       SET studio_id                    = EXCLUDED.studio_id,
+           document_id                  = EXCLUDED.document_id,
+           birth_date                   = EXCLUDED.birth_date,
+           age                          = EXCLUDED.age,
+           address                      = EXCLUDED.address,
+           occupation                   = EXCLUDED.occupation,
+           emergency_contact_name       = EXCLUDED.emergency_contact_name,
+           emergency_contact_phone      = EXCLUDED.emergency_contact_phone,
+           chronic_diseases             = EXCLUDED.chronic_diseases,
+           allergies                    = EXCLUDED.allergies,
+           recent_injuries              = EXCLUDED.recent_injuries,
+           medications                  = EXCLUDED.medications,
+           medical_certificate_url      = EXCLUDED.medical_certificate_url,
+           medical_certificate_status   = EXCLUDED.medical_certificate_status,
+           currently_active             = EXCLUDED.currently_active,
+           training_experience          = EXCLUDED.training_experience,
+           daily_work_activity          = EXCLUDED.daily_work_activity,
+           main_objectives              = EXCLUDED.main_objectives,
+           preferred_schedule           = EXCLUDED.preferred_schedule,
+           agreed_to_data_protection    = EXCLUDED.agreed_to_data_protection,
+           agreed_to_medical_exoneration = EXCLUDED.agreed_to_medical_exoneration,
+           agreed_to_facility_rules     = EXCLUDED.agreed_to_facility_rules,
+           agreed_to_image_rights       = EXCLUDED.agreed_to_image_rights,
+           updated_at                   = now();
+
+    UPDATE public.profiles
+       SET has_completed_onboarding = true
+     WHERE id = auth.uid();
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.save_student_onboarding_details(VARCHAR, DATE, INTEGER, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN, VARCHAR, VARCHAR, VARCHAR[], VARCHAR, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.save_student_onboarding_details(VARCHAR, DATE, INTEGER, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN, VARCHAR, VARCHAR, VARCHAR[], VARCHAR, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN) TO authenticated;
+
 -- ==========================================
 -- record_payment: atomic payment + profile update + plan-change audit
 -- (migration 009)
@@ -983,6 +1967,17 @@ BEGIN
     -- Guard: caller must belong to the requested studio
     IF p_studio_id NOT IN (SELECT public.auth_studio_ids()) THEN
         RAISE EXCEPTION 'Access denied: studio not accessible to current user';
+    END IF;
+
+    -- Guard: caller must hold an admin membership in the requested studio
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members me
+        WHERE  me.studio_id = p_studio_id
+          AND  me.user_id   = auth.uid()
+          AND  me.role      = 'admin'
+    ) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio puede registrar pagos';
     END IF;
 
     -- Guard: the target must be a student of that studio
@@ -1036,6 +2031,9 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.record_payment(UUID, UUID, UUID, NUMERIC, DATE, VARCHAR, VARCHAR, NUMERIC, NUMERIC, NUMERIC, BOOLEAN, BOOLEAN, BOOLEAN, UUID, DATE) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.record_payment(UUID, UUID, UUID, NUMERIC, DATE, VARCHAR, VARCHAR, NUMERIC, NUMERIC, NUMERIC, BOOLEAN, BOOLEAN, BOOLEAN, UUID, DATE) TO authenticated;
+
 -- ==========================================
 -- assign_student_plan: atomic plan assignment + audit (migration 009)
 -- ==========================================
@@ -1058,6 +2056,17 @@ BEGIN
     -- Guard: caller must belong to the requested studio
     IF p_studio_id NOT IN (SELECT public.auth_studio_ids()) THEN
         RAISE EXCEPTION 'Access denied: studio not accessible to current user';
+    END IF;
+
+    -- Guard: caller must hold an admin membership in the requested studio
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members me
+        WHERE  me.studio_id = p_studio_id
+          AND  me.user_id   = auth.uid()
+          AND  me.role      = 'admin'
+    ) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio puede asignar planes';
     END IF;
 
     -- Guard: the target must be a student of that studio
@@ -1091,6 +2100,37 @@ BEGIN
     );
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.assign_student_plan(UUID, UUID, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.assign_student_plan(UUID, UUID, UUID) TO authenticated;
+
+-- ==========================================
+-- 17b. RPC EXECUTE HARDENING (migration 010)
+-- ==========================================
+-- Supabase default privileges grant EXECUTE on new functions to anon. The
+-- functions above are already revoked from PUBLIC and granted to authenticated
+-- only; this explicit revoke keeps anon out even if default privileges change.
+-- Guarded on role existence so the file also runs on plain PostgreSQL.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON FUNCTION public.link_self_as_teacher(UUID) FROM anon;
+        REVOKE ALL ON FUNCTION public.create_member_invitation(TEXT, TEXT, UUID) FROM anon;
+        REVOKE ALL ON FUNCTION public.complete_onboarding() FROM anon;
+        REVOKE ALL ON FUNCTION public.get_financial_balance(INT, INT, UUID) FROM anon;
+        REVOKE ALL ON FUNCTION public.record_payment(UUID, UUID, UUID, NUMERIC, DATE, VARCHAR, VARCHAR, NUMERIC, NUMERIC, NUMERIC, BOOLEAN, BOOLEAN, BOOLEAN, UUID, DATE) FROM anon;
+        REVOKE ALL ON FUNCTION public.assign_student_plan(UUID, UUID, UUID) FROM anon;
+        REVOKE ALL ON FUNCTION public.mark_attendance(UUID, TEXT) FROM anon;
+        REVOKE ALL ON FUNCTION public.update_member_profile(UUID, VARCHAR, VARCHAR, INTEGER, DATE) FROM anon;
+        REVOKE ALL ON FUNCTION public.save_student_onboarding_details(VARCHAR, DATE, INTEGER, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, BOOLEAN, VARCHAR, VARCHAR, VARCHAR[], VARCHAR, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN) FROM anon;
+        REVOKE ALL ON FUNCTION public.self_enroll(UUID) FROM anon;
+        REVOKE ALL ON FUNCTION public.save_teacher_onboarding_details(VARCHAR, DATE, UUID[]) FROM anon;
+        REVOKE ALL ON FUNCTION public.unlink_studio_member(UUID, UUID) FROM anon;
+        -- auth_studio_ids stays executable by authenticated (RLS policies call
+        -- it in the caller's context); only anon is revoked.
+        REVOKE ALL ON FUNCTION public.auth_studio_ids() FROM anon;
+    END IF;
+END $$;
 
 -- ==========================================
 -- BOOTSTRAP — Default studio for fresh installs
