@@ -97,6 +97,8 @@ Blocks the "fábrica de verticales" refactor (must land first).
 | Task | Commit | Notes |
 |------|--------|-------|
 | T1   | `6b09ef6` `23c695b` `d451422` | applied by owner in Supabase (incl. drift self-heal for student_details/plan_changes studio_id + restored tenant-SELECT drops); 6 negative checks PASSED live via student impersonation |
+| T2   | — (owner dashboard) | DONE: SMTP via Gmail app-password (invite email received live), Site URL https://versatile-seven.vercel.app + redirect URLs (prod/** + localhost:5173/**), Confirm email ON, min password 8 letters+digits. Leaked-password protection is Pro-plan-only → moved to T6 |
+| T3   | `fc75c3c` `0c7bebc` `917cbad` | code-complete in 3 slices (services A; hooks/modals B1; auth pages B2). Suite 864/864, tsc/lint/build clean. E2E invitation flow pending live validation |
 
 ## Verification
 
