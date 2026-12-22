@@ -1,69 +1,16 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useAuthStore } from '@/core/store/useAuthStore';
 import { usersService } from '@/core/services';
 import { useAlert } from '@/ui/useAlert';
 import { usePasswordStep } from './usePasswordStep';
 import { useDateInput } from './useDateInput';
 import { getErrorMessage } from '@/core/utils/errorMessage';
-import type { StudentOnboardingPayload } from '@/core/types/users.types';
-
-export interface UseStudentOnboardingResult {
-  step: number;
-  totalSteps: number;
-  isSubmitting: boolean;
-  passwordStep: ReturnType<typeof usePasswordStep>;
-  dateInput: ReturnType<typeof useDateInput>;
-  documentId: string;
-  setDocumentId: (value: string) => void;
-  age: string;
-  setAge: (value: string) => void;
-  address: string;
-  setAddress: (value: string) => void;
-  occupation: string;
-  setOccupation: (value: string) => void;
-  emergencyName: string;
-  setEmergencyName: (value: string) => void;
-  emergencyPhone: string;
-  setEmergencyPhone: (value: string) => void;
-  chronicDiseases: string;
-  setChronicDiseases: (value: string) => void;
-  allergies: string;
-  setAllergies: (value: string) => void;
-  recentInjuries: string;
-  setRecentInjuries: (value: string) => void;
-  medications: string;
-  setMedications: (value: string) => void;
-  hasMedicalCert: 'yes' | 'no';
-  setHasMedicalCert: (value: 'yes' | 'no') => void;
-  medicalCertFile: File | null;
-  setMedicalCertFile: (file: File | null) => void;
-  currentlyActive: boolean;
-  setCurrentlyActive: (value: boolean) => void;
-  trainingExperience: string;
-  setTrainingExperience: (value: string) => void;
-  dailyActivity: string;
-  setDailyActivity: (value: string) => void;
-  objectives: string[];
-  handleObjectiveToggle: (objective: string) => void;
-  objectiveOptions: string[];
-  preferredSchedule: string;
-  setPreferredSchedule: (value: string) => void;
-  agreedData: boolean;
-  setAgreedData: (value: boolean) => void;
-  agreedMedical: boolean;
-  setAgreedMedical: (value: boolean) => void;
-  agreedRules: boolean;
-  setAgreedRules: (value: boolean) => void;
-  agreedImage: boolean;
-  setAgreedImage: (value: boolean) => void;
-  handleNext: () => Promise<void>;
-  handlePrev: () => void;
-  handleSubmit: () => Promise<void>;
-}
+import type {
+  StudentOnboardingPayload,
+  UseStudentOnboardingResult,
+} from '@/core/types/users.types';
 
 export function useStudentOnboarding(): UseStudentOnboardingResult {
-  const { user } = useAuthStore();
   const { showError } = useAlert();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -166,8 +113,6 @@ export function useStudentOnboarding(): UseStudentOnboardingResult {
       return;
     }
 
-    if (!user) return;
-
     setIsSubmitting(true);
     try {
       const certUrl = medicalCertFile ? medicalCertFile.name : null;
@@ -198,7 +143,7 @@ export function useStudentOnboarding(): UseStudentOnboardingResult {
         agreed_to_image_rights: agreedImage,
       };
 
-      await usersService.saveOnboardingDetails(user.id, payload);
+      await usersService.saveStudentOnboardingDetails(payload);
       window.location.href = '/';
     } catch (error: unknown) {
       showError(`Error al guardar: ${getErrorMessage(error, 'Error desconocido')}`);
@@ -208,7 +153,6 @@ export function useStudentOnboarding(): UseStudentOnboardingResult {
     agreedData,
     agreedMedical,
     agreedRules,
-    user,
     medicalCertFile,
     dateInput.value,
     formatBirthDate,

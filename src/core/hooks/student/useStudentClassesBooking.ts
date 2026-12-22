@@ -2,6 +2,10 @@ import { useCallback } from 'react';
 import { enrollmentsService } from '@/core/services';
 import { useAlert } from '@/ui/useAlert';
 import type { StudentClassLimit } from '@/core/types/dashboard.types';
+import type {
+  EnrollmentRefreshFn,
+  UseEnrollClassParams,
+} from '@/core/types/enrollments.types';
 
 export function isActivityAvailable(
   activityName: string,
@@ -18,20 +22,18 @@ export function isActivityAvailable(
   return true;
 }
 
-interface UseEnrollClassParams {
-  studentId: string | undefined;
-  refresh: () => Promise<void>;
-}
-
-export function useEnrollClass({ studentId, refresh }: UseEnrollClassParams) {
+export function useEnrollClass({ refresh }: UseEnrollClassParams) {
   const { showSuccess, showError } = useAlert();
 
   const enroll = useCallback(
     async (classId: string, classDate: Date) => {
-      if (!studentId) return;
+      // Kept for caller compatibility; self_enroll derives the date server-side.
+      void classDate;
       try {
-        const dateStr = classDate.toISOString().split('T')[0];
-        await enrollmentsService.enrollStudent(studentId, classId, dateStr);
+        // Migration 010: student self-booking must go through self_enroll RPC
+        // (direct INSERT is denied by RLS; studio, student and date are derived
+        // server-side).
+        await enrollmentsService.selfEnroll(classId);
         showSuccess('¡Lugar reservado con éxito!');
         await refresh();
       } catch (error: unknown) {
@@ -39,13 +41,13 @@ export function useEnrollClass({ studentId, refresh }: UseEnrollClassParams) {
         showError(message);
       }
     },
-    [studentId, refresh, showSuccess, showError],
+    [refresh, showSuccess, showError],
   );
 
   return { enroll };
 }
 
-export function useCancelClass({ refresh }: { refresh: () => Promise<void> }) {
+export function useCancelClass({ refresh }: { refresh: EnrollmentRefreshFn }) {
   const { showSuccess, showError } = useAlert();
 
   const cancel = useCallback(

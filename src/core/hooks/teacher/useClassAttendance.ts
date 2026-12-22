@@ -2,22 +2,13 @@ import { useState, useCallback } from 'react';
 import { attendanceService } from '@/core/services';
 import { useAlert } from '@/ui/useAlert';
 import { useAsyncResource } from '@/core/hooks/shared/useAsyncResource';
-import type { ClassEntity } from '@/core/types/classes.types';
 import type { EnrollmentEntity } from '@/core/types/enrollments.types';
-import type { AttendanceRecord } from '@/core/types/attendance.types';
-
-export interface UseClassAttendanceParams {
-  selectedClass: ClassEntity | null;
-  activeTab: 'asistencia' | 'padron';
-  todayStr: string;
-}
-
-export interface UseClassAttendanceResult {
-  enrollments: EnrollmentEntity[];
-  attendances: AttendanceRecord[];
-  loadingDetails: boolean;
-  handleToggleAttendance: (record: AttendanceRecord, newStatus: 'present' | 'absent') => Promise<void>;
-}
+import type {
+  AttendanceRecord,
+  AttendanceStatusOverrideMap,
+  UseClassAttendanceParams,
+  UseClassAttendanceResult,
+} from '@/core/types/attendance.types';
 
 export function useClassAttendance({
   selectedClass,
@@ -65,7 +56,7 @@ export function useClassAttendance({
   // value (the previous local-state behavior never re-read the server value
   // on success). A failed toggle drops its override and reloads the server
   // values, revealing the authoritative state.
-  const [statusOverrides, setStatusOverrides] = useState<Record<string, 'present' | 'absent'>>({});
+  const [statusOverrides, setStatusOverrides] = useState<AttendanceStatusOverrideMap>({});
 
   const enrollments = enrollmentsResource.data ?? [];
   const attendances = (attendancesResource.data ?? []).map((record) => {
@@ -78,10 +69,9 @@ export function useClassAttendance({
     async (attendanceRecord: AttendanceRecord, newStatus: 'present' | 'absent') => {
       setStatusOverrides((prev) => ({ ...prev, [attendanceRecord.id]: newStatus }));
       try {
-        await attendanceService.markAttendance(
+        await attendanceService.setAttendanceStatus(
           attendanceRecord.enrollment_id,
-          todayStr,
-          newStatus,
+          newStatus === 'present' ? 'attended' : 'absent',
         );
         showSuccess(`Asistencia marcada como ${newStatus === 'present' ? 'Presente' : 'Ausente'}`);
       } catch (error: unknown) {
@@ -98,7 +88,7 @@ export function useClassAttendance({
         }
       }
     },
-    [todayStr, selectedClass, refetchAttendances, showSuccess, showError],
+    [selectedClass, refetchAttendances, showSuccess, showError],
   );
 
   return {

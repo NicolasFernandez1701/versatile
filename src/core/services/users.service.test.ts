@@ -50,16 +50,13 @@ const { mockFrom, mockRpc } = vi.hoisted(() => ({
   mockRpc: vi.fn(),
 }));
 
-// Mockeamos @supabase/supabase-js completa para controlar authClient
-const { mockSignUp, mockUpdateUser, mockGetSession, mockSupabaseAuth } = vi.hoisted(() => {
-  const mockSignUp = vi.fn();
+const { mockUpdateUser, mockSupabaseAuth } = vi.hoisted(() => {
   const mockUpdateUser = vi.fn();
-  const mockGetSession = vi.fn();
   const mockSupabaseAuth = {
-    auth: { signUp: mockSignUp, updateUser: mockUpdateUser, getSession: mockGetSession },
+    auth: { updateUser: mockUpdateUser },
   };
 
-  return { mockSignUp, mockUpdateUser, mockGetSession, mockSupabaseAuth };
+  return { mockUpdateUser, mockSupabaseAuth };
 });
 
 vi.mock('./supabase', () => ({
@@ -74,12 +71,6 @@ vi.mock('../store/useAuthStore', () => ({
   useAuthStore: {
     getState: vi.fn(() => ({ current_studio_id: STUDIO_ID, user: { id: 'admin-001' } })),
   },
-}));
-
-vi.mock('@supabase/supabase-js', () => ({
-  createClient: vi.fn(() => ({
-    auth: { signUp: mockSignUp, updateUser: mockUpdateUser },
-  })),
 }));
 
 describe('usersService', () => {
@@ -189,59 +180,6 @@ describe('usersService', () => {
   });
 
   // ────────────────────────────────────────────
-  // createUser — requires explicit password + studio_id
-  // ────────────────────────────────────────────
-  describe('createUser', () => {
-    const payload = {
-      email: 'nuevo@test.com',
-      full_name: 'Nuevo Usuario',
-      role: 'student' as const,
-      password: 'pass123',
-      studio_id: STUDIO_ID,
-    };
-
-    it('debería crear un usuario en Auth con studio_id en options.data', async () => {
-      mockSignUp.mockResolvedValue({
-        data: { user: { id: 'new-001' } },
-        error: null,
-      });
-
-      await usersService.createUser(payload);
-
-      expect(mockSignUp).toHaveBeenCalledWith({
-        email: payload.email,
-        password: payload.password,
-        options: {
-          data: {
-            full_name: payload.full_name,
-            phone: undefined,
-            role: payload.role,
-            studio_id: STUDIO_ID,
-          },
-        },
-      });
-    });
-
-    it('debería lanzar error si Auth falla', async () => {
-      mockSignUp.mockResolvedValue({
-        data: { user: null },
-        error: new Error('Email ya registrado'),
-      });
-
-      await expect(usersService.createUser(payload)).rejects.toThrow('Email ya registrado');
-    });
-
-    it('debería lanzar error si no devuelve user', async () => {
-      mockSignUp.mockResolvedValue({
-        data: { user: null },
-        error: null,
-      });
-
-      await expect(usersService.createUser(payload)).rejects.toThrow('No se pudo crear el usuario');
-    });
-  });
-
-  // ────────────────────────────────────────────
   // updateUser
   // ────────────────────────────────────────────
   describe('updateUser', () => {
@@ -321,66 +259,6 @@ describe('usersService', () => {
   });
 
   // ────────────────────────────────────────────
-  // saveOnboardingDetails (insert + update)
-  // ────────────────────────────────────────────
-  describe('saveOnboardingDetails', () => {
-    beforeEach(() => {
-      mockFrom.mockReturnValue({
-        insert: vi.fn(() => ({
-          then: undefined,
-        })),
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      });
-    });
-
-    it('debería guardar detalles con studio_id y marcar onboarding como completo', async () => {
-      const insertFn = vi.fn().mockResolvedValue({ error: null });
-      mockFrom.mockReturnValueOnce({ insert: insertFn });
-      mockFrom.mockReturnValueOnce({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      });
-
-      await usersService.saveOnboardingDetails('stu-001', { birth_date: '2000-01-01' } as StudentOnboardingPayload);
-
-      expect(insertFn).toHaveBeenCalledWith([
-        expect.objectContaining({ profile_id: 'stu-001', studio_id: STUDIO_ID }),
-      ]);
-      expect(mockFrom).toHaveBeenCalledTimes(2);
-      expect(mockFrom).toHaveBeenNthCalledWith(1, 'student_details');
-      expect(mockFrom).toHaveBeenNthCalledWith(2, 'profiles');
-    });
-
-    it('debería lanzar error si el insert falla', async () => {
-      mockFrom.mockReturnValue({
-        insert: vi.fn().mockResolvedValue({ error: new Error('Error al insertar detalles') }),
-      });
-
-      await expect(
-        usersService.saveOnboardingDetails('stu-001', { birth_date: '2000-01-01' } as StudentOnboardingPayload),
-      ).rejects.toThrow('Error al insertar detalles');
-    });
-
-    it('debería lanzar error si el update falla', async () => {
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn().mockResolvedValue({ error: null }),
-      });
-      mockFrom.mockReturnValueOnce({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: new Error('Error al actualizar perfil') }),
-        })),
-      });
-
-      await expect(
-        usersService.saveOnboardingDetails('stu-001', { birth_date: '2000-01-01' } as StudentOnboardingPayload),
-      ).rejects.toThrow('Error al actualizar perfil');
-    });
-  });
-
-  // ────────────────────────────────────────────
   // saveTeacherOnboardingDetails (insert + update)
   // ────────────────────────────────────────────
   describe('saveTeacherOnboardingDetails', () => {
@@ -415,82 +293,6 @@ describe('usersService', () => {
     });
   });
 
-  // ────────────────────────────────────────────
-  // addSelfAsTeacher
-  // ────────────────────────────────────────────
-  describe('addSelfAsTeacher', () => {
-    const USER_ID = 'admin-user-001';
-
-    beforeEach(() => {
-      mockGetSession.mockResolvedValue({
-        data: { session: { user: { id: USER_ID } } },
-        error: null,
-      });
-    });
-
-    function createMembershipCheckChain(existing: object | null) {
-      return {
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                maybeSingle: vi.fn().mockResolvedValue({ data: existing, error: null }),
-              })),
-            })),
-          })),
-        })),
-      };
-    }
-
-    it('debería insertar una membresía de profesor para el usuario actual y marcar onboarding como completado', async () => {
-      const insertFn = vi.fn().mockResolvedValue({ error: null });
-      const updateEqFn = vi.fn().mockResolvedValue({ error: null });
-      const updateFn = vi.fn(() => ({ eq: updateEqFn }));
-      mockFrom.mockReturnValueOnce(createMembershipCheckChain(null));
-      mockFrom.mockReturnValueOnce({ insert: insertFn });
-      mockFrom.mockReturnValueOnce({ update: updateFn });
-
-      await usersService.addSelfAsTeacher(STUDIO_ID);
-
-      expect(mockFrom).toHaveBeenNthCalledWith(1, 'studio_members');
-      expect(mockFrom).toHaveBeenNthCalledWith(2, 'studio_members');
-      expect(mockFrom).toHaveBeenNthCalledWith(3, 'profiles');
-      expect(insertFn).toHaveBeenCalledWith([
-        expect.objectContaining({
-          studio_id: STUDIO_ID,
-          user_id: USER_ID,
-          role: 'teacher',
-        }),
-      ]);
-      expect(updateFn).toHaveBeenCalledWith({ has_completed_onboarding: true });
-      expect(updateEqFn).toHaveBeenCalledWith('id', USER_ID);
-    });
-
-    it('debería lanzar error descriptivo si ya existe membresía de profesor', async () => {
-      mockFrom.mockReturnValue(createMembershipCheckChain({ id: 'existing-membership' }));
-
-      await expect(usersService.addSelfAsTeacher(STUDIO_ID)).rejects.toThrow(
-        'Ya sos profesor de este estudio',
-      );
-    });
-
-    it('debería lanzar error si no hay sesión activa', async () => {
-      mockGetSession.mockResolvedValue({ data: { session: null }, error: null });
-
-      await expect(usersService.addSelfAsTeacher(STUDIO_ID)).rejects.toThrow(
-        'No hay sesión activa',
-      );
-    });
-
-    it('debería propagar el error si falla la inserción', async () => {
-      mockFrom.mockReturnValueOnce(createMembershipCheckChain(null));
-      mockFrom.mockReturnValueOnce({
-        insert: vi.fn().mockResolvedValue({ error: new Error('Error DB') }),
-      });
-
-      await expect(usersService.addSelfAsTeacher(STUDIO_ID)).rejects.toThrow('Error DB');
-    });
-  });
   // ────────────────────────────────────────────
   // assignStudentPlan — atomic assign_student_plan RPC
   // ────────────────────────────────────────────

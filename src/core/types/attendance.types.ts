@@ -1,9 +1,15 @@
+import type { ClassEntity } from './classes.types';
+import type { EnrollmentEntity } from './enrollments.types';
+
 /**
  * Attendance values allowed by the enrollments.attendance_status CHECK
  * constraint and by the mark_attendance RPC. Note that 'confirmed' is NOT a
  * valid DB value (the legacy TS union was wrong).
  */
 export type AttendanceStatus = 'pending' | 'attended' | 'absent' | 'cancelled';
+
+/** Per-record optimistic status overrides kept before the RPC refresh. */
+export type AttendanceStatusOverrideMap = Record<string, 'present' | 'absent'>;
 
 export interface EnrollmentRow {
   id: string;
@@ -34,4 +40,17 @@ export interface AttendanceRecord {
       phone: string;
     };
   };
+}
+
+export interface UseClassAttendanceParams {
+  selectedClass: ClassEntity | null;
+  activeTab: 'asistencia' | 'padron';
+  todayStr: string;
+}
+
+export interface UseClassAttendanceResult {
+  enrollments: EnrollmentEntity[];
+  attendances: AttendanceRecord[];
+  loadingDetails: boolean;
+  handleToggleAttendance: (record: AttendanceRecord, newStatus: 'present' | 'absent') => Promise<void>;
 }

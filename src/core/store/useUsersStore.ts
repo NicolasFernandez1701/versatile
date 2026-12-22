@@ -10,13 +10,6 @@ interface UsersState {
   error: string | null;
   fetchStudents: () => Promise<void>;
   fetchTeachers: () => Promise<void>;
-  createUser: (payload: {
-    email: string;
-    full_name: string;
-    role: 'student' | 'teacher';
-    password: string;
-    studio_id: string;
-  }) => Promise<void>;
   deleteUser: (id: string, role: 'student' | 'teacher') => Promise<void>;
   reset: () => void;
 }
@@ -54,19 +47,6 @@ export const useUsersStore = create<UsersState>((set, get) => ({
       set({ teachers: data, loading: false });
     } catch (err: unknown) {
       set({ error: err instanceof Error ? err.message : 'Error desconocido', loading: false });
-    }
-  },
-
-  createUser: async (payload) => {
-    set({ loading: true, error: null });
-    try {
-      await usersService.createUser(payload);
-      if (payload.role === 'student') await get().fetchStudents();
-      if (payload.role === 'teacher') await get().fetchTeachers();
-      set({ loading: false });
-    } catch (err: unknown) {
-      set({ error: err instanceof Error ? err.message : 'Error desconocido', loading: false });
-      throw err;
     }
   },
 

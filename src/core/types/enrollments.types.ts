@@ -1,3 +1,11 @@
+export type EnrollmentRefreshFn = () => Promise<void>;
+
+export interface UseEnrollClassParams {
+  /** Kept for caller compatibility; self_enroll derives the student from auth.uid(). */
+  studentId: string | undefined;
+  refresh: EnrollmentRefreshFn;
+}
+
 export interface EnrollmentEntity {
   id: string;
   student_id: string;

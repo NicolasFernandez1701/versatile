@@ -7,7 +7,7 @@ import type { EnrollmentEntity } from '@/core/types/enrollments.types';
 
 const mockGetClassEnrollments = vi.hoisted(() => vi.fn());
 const mockGetClassAttendanceByDate = vi.hoisted(() => vi.fn());
-const mockMarkAttendance = vi.hoisted(() => vi.fn());
+const mockSetAttendanceStatus = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
 
@@ -15,7 +15,7 @@ vi.mock('@/core/services', () => ({
   attendanceService: {
     getClassEnrollments: mockGetClassEnrollments,
     getClassAttendanceByDate: mockGetClassAttendanceByDate,
-    markAttendance: mockMarkAttendance,
+    setAttendanceStatus: mockSetAttendanceStatus,
   },
 }));
 
@@ -78,7 +78,7 @@ describe('useClassAttendance', () => {
     vi.clearAllMocks();
     mockGetClassEnrollments.mockResolvedValue([]);
     mockGetClassAttendanceByDate.mockResolvedValue([]);
-    mockMarkAttendance.mockResolvedValue(undefined);
+    mockSetAttendanceStatus.mockResolvedValue(undefined);
   });
 
   it('loads enrollments when activeTab is padron', async () => {
@@ -104,7 +104,7 @@ describe('useClassAttendance', () => {
     expect(result.current.enrollments).toEqual(enrollments);
   });
 
-  it('performs optimistic attendance toggle and calls service', async () => {
+  it('performs optimistic attendance toggle and calls setAttendanceStatus with attended/absent', async () => {
     const attendanceRecords: AttendanceRecord[] = [
       {
         id: 'enr-001',
@@ -131,11 +131,16 @@ describe('useClassAttendance', () => {
     });
     await togglePromise!;
 
-    expect(mockMarkAttendance).toHaveBeenCalledWith('enr-001', todayStr, 'present');
+    expect(mockSetAttendanceStatus).toHaveBeenCalledWith('enr-001', 'attended');
     expect(mockShowSuccess).toHaveBeenCalledWith('Asistencia marcada como Presente');
+
+    await act(async () => {
+      await result.current.handleToggleAttendance(attendanceRecords[0], 'absent');
+    });
+    expect(mockSetAttendanceStatus).toHaveBeenLastCalledWith('enr-001', 'absent');
   });
 
-  it('reverts optimistic update and shows error when markAttendance fails', async () => {
+  it('reverts optimistic update and shows error when setAttendanceStatus fails', async () => {
     const attendanceRecords: AttendanceRecord[] = [
       {
         id: 'enr-001',
@@ -149,7 +154,7 @@ describe('useClassAttendance', () => {
       },
     ];
     mockGetClassAttendanceByDate.mockResolvedValue(attendanceRecords);
-    mockMarkAttendance.mockRejectedValueOnce(new Error('Network error'));
+    mockSetAttendanceStatus.mockRejectedValueOnce(new Error('Network error'));
 
     const { result } = renderHook(() =>
       useClassAttendance({ selectedClass: makeClass('cls-001'), activeTab: 'asistencia', todayStr }),

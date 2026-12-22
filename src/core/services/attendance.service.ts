@@ -113,23 +113,6 @@ export const attendanceService = {
   },
 
   /**
-   * Marca la asistencia de un alumno (crea o actualiza el registro).
-   *
-   * @deprecated Replaced by `setAttendanceStatus` (mark_attendance RPC). Maps
-   * the legacy 'present' value to 'attended' and delegates. The legacy
-   * 'confirmed' value is no longer accepted: it was never a valid DB value.
-   * Kept as a shim until slice B rewires the hook; will be deleted.
-   */
-  async markAttendance(
-    enrollmentId: string,
-    _date: string,
-    status: 'present' | 'absent' | 'pending'
-  ): Promise<void> {
-    const mappedStatus: AttendanceStatus = status === 'present' ? 'attended' : status;
-    await this.setAttendanceStatus(enrollmentId, mappedStatus);
-  },
-
-  /**
    * Obtiene las asistencias de un alumno a partir de sus enrollments.
    */
   async getStudentAttendances(studentId: string): Promise<AttendanceRecord[]> {
@@ -158,22 +141,5 @@ export const attendanceService = {
         class_id: enr.class_id
       }
     }));
-  },
-
-  /**
-   * Permite al alumno confirmar o cancelar su asistencia (booking).
-   */
-  async toggleStudentBooking(
-    enrollmentId: string,
-    _date: string,
-    newStatus: 'confirmed' | 'cancelled'
-  ): Promise<void> {
-    const mappedStatus = newStatus === 'confirmed' ? 'pending' : 'cancelled';
-    const { error } = await supabase
-      .from('enrollments')
-      .update({ attendance_status: mappedStatus })
-      .eq('id', enrollmentId);
-
-    if (error) throw error;
   }
 };

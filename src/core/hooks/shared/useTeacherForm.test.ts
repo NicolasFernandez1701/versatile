@@ -3,8 +3,8 @@ import { renderHook, act } from '@testing-library/react';
 import { useTeacherForm } from './useTeacherForm';
 import type { UserProfile } from '@/core/types/users.types';
 
-const mockCreateUser = vi.hoisted(() => vi.fn());
-const mockUpdateUser = vi.hoisted(() => vi.fn());
+const mockInviteMember = vi.hoisted(() => vi.fn());
+const mockUpdateMemberProfile = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
 const mockOnSuccess = vi.hoisted(() => vi.fn());
@@ -12,8 +12,8 @@ const mockUseAuthStore = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/services', () => ({
   usersService: {
-    createUser: mockCreateUser,
-    updateUser: mockUpdateUser,
+    inviteMember: mockInviteMember,
+    updateMemberProfile: mockUpdateMemberProfile,
   },
 }));
 
@@ -45,8 +45,8 @@ describe('useTeacherForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseAuthStore.mockReturnValue({ current_studio_id: 'studio-001' });
-    mockCreateUser.mockResolvedValue(undefined);
-    mockUpdateUser.mockResolvedValue(undefined);
+    mockInviteMember.mockResolvedValue('inv-001');
+    mockUpdateMemberProfile.mockResolvedValue(undefined);
   });
 
   it('initializes with empty fields', () => {
@@ -143,7 +143,7 @@ describe('useTeacherForm', () => {
     expect(result.current.error).toBe('');
   });
 
-  it('creates a teacher on submit', async () => {
+  it('creates an invitation on submit and defers onSuccess until dismissal', async () => {
     const { result } = renderHook(() => useTeacherForm({ onSuccess: mockOnSuccess }));
 
     act(() => {
@@ -156,17 +156,24 @@ describe('useTeacherForm', () => {
       await result.current.handleSubmit();
     });
 
-    expect(mockCreateUser).toHaveBeenCalledWith({
+    expect(mockInviteMember).toHaveBeenCalledWith({
       email: 'laura@test.com',
-      full_name: 'Laura Díaz',
-      phone: '555-9999',
       role: 'teacher',
-      password: 'password123',
-      studio_id: 'studio-001',
     });
-    expect(mockShowSuccess).toHaveBeenCalledWith('Profesor creado con éxito.');
-    expect(mockOnSuccess).toHaveBeenCalled();
+    expect(mockUpdateMemberProfile).not.toHaveBeenCalled();
+    expect(mockShowSuccess).toHaveBeenCalledWith('Invitación creada');
+    expect(mockOnSuccess).not.toHaveBeenCalled();
+    expect(result.current.invitationLink).toBe(
+      `${window.location.origin}/register?email=${encodeURIComponent('laura@test.com')}`,
+    );
     expect(result.current.loading).toBe(false);
+
+    act(() => {
+      result.current.dismissInvitation();
+    });
+
+    expect(result.current.invitationLink).toBeNull();
+    expect(mockOnSuccess).toHaveBeenCalled();
   });
 
   it('updates a teacher when initialData is provided', async () => {
@@ -183,17 +190,17 @@ describe('useTeacherForm', () => {
       await result.current.handleSubmit();
     });
 
-    expect(mockUpdateUser).toHaveBeenCalledWith('tea-001', {
+    expect(mockUpdateMemberProfile).toHaveBeenCalledWith('tea-001', {
       full_name: 'Ana G.',
-      email: 'ana@test.com',
       phone: '555-0000',
     });
+    expect(mockInviteMember).not.toHaveBeenCalled();
     expect(mockShowSuccess).toHaveBeenCalledWith('Profesor actualizado con éxito.');
     expect(mockOnSuccess).toHaveBeenCalled();
   });
 
   it('surfaces errors and stops loading on submit failure', async () => {
-    mockCreateUser.mockRejectedValueOnce(new Error('Email already exists'));
+    mockInviteMember.mockRejectedValueOnce(new Error('Email already exists'));
     const { result } = renderHook(() => useTeacherForm());
 
     act(() => {
@@ -217,8 +224,8 @@ describe('useTeacherForm', () => {
       await result.current.handleSubmit();
     });
 
-    expect(mockCreateUser).not.toHaveBeenCalled();
-    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockInviteMember).not.toHaveBeenCalled();
+    expect(mockUpdateMemberProfile).not.toHaveBeenCalled();
     expect(result.current.error).toBe('Completa el nombre completo y el correo electrónico.');
     expect(result.current.loading).toBe(false);
   });

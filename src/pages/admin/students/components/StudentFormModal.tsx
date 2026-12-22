@@ -1,17 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { useUsersStore } from '@/core/store/useUsersStore';
 import { useStudentForm } from '@/core/hooks/shared/useStudentForm';
 import { formatCurrency } from '@/core/utils/formatCurrency';
 import { Modal, Input, Button, Select } from '@/ui';
-
-interface StudentFormModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  studentId?: string | null; // Si viene null, estamos creando. Si no, editando.
-  onSuccess: () => void;
-}
+import type { StudentFormModalProps } from '@/core/types/users.types';
 
 export function StudentFormModal({ isOpen, onClose, studentId, onSuccess }: StudentFormModalProps) {
   const isEditing = !!studentId;
@@ -22,6 +16,7 @@ export function StudentFormModal({ isOpen, onClose, studentId, onSuccess }: Stud
   const {
     fullName,
     email,
+    phone,
     promoDiscountPct,
     promoExpirationDate,
     availablePlans,
@@ -30,9 +25,13 @@ export function StudentFormModal({ isOpen, onClose, studentId, onSuccess }: Stud
     setPlanId,
     loading,
     error,
+    invitationLink,
     setField,
     handleSubmit,
+    dismissInvitation,
   } = useStudentForm({ initialData, onSuccess });
+
+  const [copied, setCopied] = useState(false);
 
   const planOptions = [
     { value: '', label: 'Sin plan seleccionado' },
@@ -46,6 +45,50 @@ export function StudentFormModal({ isOpen, onClose, studentId, onSuccess }: Stud
     e.preventDefault();
     await handleSubmit();
   };
+
+  const handleCopyLink = async () => {
+    if (!invitationLink) return;
+    try {
+      await navigator.clipboard.writeText(invitationLink);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const handleClose = () => {
+    if (invitationLink) {
+      dismissInvitation();
+    }
+    onClose();
+  };
+
+  if (invitationLink) {
+    return (
+      <Modal isOpen={isOpen} onClose={handleClose} title="Invitación Creada" maxWidth="600px">
+        <div className="invitation-success">
+          <h3 className="invitation-success__title">Invitación creada</h3>
+          <p className="text-secondary">
+            Compartí este enlace con la persona invitada para que complete su registro:
+          </p>
+          <div className="invitation-success__link">
+            <code>{invitationLink}</code>
+          </div>
+          <div className="invitation-success__actions">
+            <Button type="button" variant="secondary" onClick={handleCopyLink}>
+              {copied ? 'Enlace copiado' : 'Copiar enlace'}
+            </Button>
+            <Button type="button" variant="primary" onClick={handleClose}>
+              Cerrar
+            </Button>
+          </div>
+          <p className="text-secondary invitation-success__note">
+            El nombre y el teléfono se podrán editar cuando la persona complete su registro.
+          </p>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -71,7 +114,24 @@ export function StudentFormModal({ isOpen, onClose, studentId, onSuccess }: Stud
           value={email}
           onChange={(e) => setField('email', e.target.value)}
           required
-          disabled={isEditing}
+          readOnly={isEditing}
+        />
+
+        {isEditing && (
+          <p
+            className="text-secondary"
+            style={{ fontSize: '0.85rem', marginTop: '-0.5rem', marginBottom: '1rem' }}
+          >
+            El correo electrónico se gestiona a nivel de autenticación y no se puede modificar
+            desde acá.
+          </p>
+        )}
+
+        <Input
+          label="Teléfono"
+          type="tel"
+          value={phone}
+          onChange={(e) => setField('phone', e.target.value)}
         />
 
         {!isEditing && (
@@ -79,8 +139,8 @@ export function StudentFormModal({ isOpen, onClose, studentId, onSuccess }: Stud
             className="text-secondary"
             style={{ fontSize: '0.85rem', marginTop: '-0.5rem', marginBottom: '1rem' }}
           >
-            La contraseña se generará automáticamente como <strong>password123</strong>. El sistema
-            obligará al alumno a cambiarla al ingresar por primera vez.
+            Se creará una invitación para este correo electrónico. El nombre y el teléfono se
+            podrán editar cuando la persona complete su registro.
           </p>
         )}
 

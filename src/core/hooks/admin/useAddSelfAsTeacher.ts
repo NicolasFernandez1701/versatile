@@ -32,7 +32,8 @@ export function useAddSelfAsTeacher() {
 
     setIsLoading(true);
     try {
-      await usersService.addSelfAsTeacher(current_studio_id);
+      await usersService.linkSelfAsTeacher(current_studio_id);
+      await usersService.completeOnboarding();
       const refreshedUser = await authService.getCurrentUser();
       if (refreshedUser) {
         useAuthStore.getState().setUser(refreshedUser);

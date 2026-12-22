@@ -22,6 +22,7 @@ export interface AppUser extends User {
     role: Role;
     has_completed_onboarding: boolean;
     full_name?: string;
+    phone?: string;
   };
   membership?: StudioMembership | null;
   memberships?: StudioMembership[] | null;

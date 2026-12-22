@@ -5,7 +5,7 @@ import { useStudentOnboarding } from './useStudentOnboarding';
 const mockValidate = vi.hoisted(() => vi.fn());
 const mockSubmitPassword = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
-const mockSaveOnboardingDetails = vi.hoisted(() => vi.fn());
+const mockSaveStudentOnboardingDetails = vi.hoisted(() => vi.fn());
 const mockSetSearchParams = vi.hoisted(() => vi.fn());
 const mockUseAuthStore = vi.hoisted(() => vi.fn());
 let currentStep = '1';
@@ -30,7 +30,7 @@ vi.mock('./usePasswordStep', () => ({
 
 vi.mock('@/core/services', () => ({
   usersService: {
-    saveOnboardingDetails: mockSaveOnboardingDetails,
+    saveStudentOnboardingDetails: mockSaveStudentOnboardingDetails,
   },
 }));
 
@@ -63,7 +63,7 @@ describe('useStudentOnboarding', () => {
     currentStep = '1';
     mockValidate.mockReturnValue(null);
     mockSubmitPassword.mockResolvedValue(true);
-    mockSaveOnboardingDetails.mockResolvedValue(undefined);
+    mockSaveStudentOnboardingDetails.mockResolvedValue(undefined);
     mockUseAuthStore.mockReturnValue({ user: { id: 'user-001' } });
   });
 
@@ -131,8 +131,8 @@ describe('useStudentOnboarding', () => {
       await result.current.handleSubmit();
     });
 
-    expect(mockSaveOnboardingDetails).toHaveBeenCalledWith(
-      'user-001',
+    expect(mockSaveStudentOnboardingDetails).toHaveBeenCalledTimes(1);
+    expect(mockSaveStudentOnboardingDetails).toHaveBeenCalledWith(
       expect.objectContaining({
         document_id: '12345678',
         birth_date: '1990-10-25',
@@ -145,6 +145,7 @@ describe('useStudentOnboarding', () => {
         agreed_to_image_rights: true,
       }),
     );
+    expect(mockSaveStudentOnboardingDetails.mock.calls[0]).toHaveLength(1);
     expect(window.location.href).toBe('/');
 
     Object.defineProperty(window, 'location', {
@@ -169,6 +170,6 @@ describe('useStudentOnboarding', () => {
     expect(mockShowError).toHaveBeenCalledWith(
       'Debés aceptar los términos y condiciones obligatorios para continuar.',
     );
-    expect(mockSaveOnboardingDetails).not.toHaveBeenCalled();
+    expect(mockSaveStudentOnboardingDetails).not.toHaveBeenCalled();
   });
 });

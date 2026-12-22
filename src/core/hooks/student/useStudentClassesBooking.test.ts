@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import { isActivityAvailable, useEnrollClass, useCancelClass } from './useStudentClassesBooking';
 import type { StudentClassLimit } from '@/core/types/dashboard.types';
 
-const mockEnrollStudent = vi.hoisted(() => vi.fn());
+const mockSelfEnroll = vi.hoisted(() => vi.fn());
 const mockUnenrollStudent = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
@@ -11,7 +11,7 @@ const mockRefresh = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/services', () => ({
   enrollmentsService: {
-    enrollStudent: mockEnrollStudent,
+    selfEnroll: mockSelfEnroll,
     unenrollStudent: mockUnenrollStudent,
   },
 }));
@@ -76,11 +76,11 @@ describe('isActivityAvailable', () => {
 describe('useEnrollClass', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockEnrollStudent.mockResolvedValue(undefined);
+    mockSelfEnroll.mockResolvedValue(undefined);
     mockRefresh.mockResolvedValue(undefined);
   });
 
-  it('calls enrollStudent with correct params', async () => {
+  it('calls selfEnroll with only the class id', async () => {
     const { result } = renderHook(() => useEnrollClass({ studentId: 'student-001', refresh: mockRefresh }));
 
     const classDate = new Date('2026-07-10');
@@ -88,7 +88,7 @@ describe('useEnrollClass', () => {
       await result.current.enroll('class-001', classDate);
     });
 
-    expect(mockEnrollStudent).toHaveBeenCalledWith('student-001', 'class-001', '2026-07-10');
+    expect(mockSelfEnroll).toHaveBeenCalledWith('class-001');
   });
 
   it('shows success toast on success', async () => {
@@ -112,7 +112,7 @@ describe('useEnrollClass', () => {
   });
 
   it('shows error on failure', async () => {
-    mockEnrollStudent.mockRejectedValueOnce(new Error('No hay cupo'));
+    mockSelfEnroll.mockRejectedValueOnce(new Error('No hay cupo'));
 
     const { result } = renderHook(() => useEnrollClass({ studentId: 'student-001', refresh: mockRefresh }));
 
@@ -124,14 +124,14 @@ describe('useEnrollClass', () => {
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 
-  it('does not call service when studentId is missing', async () => {
+  it('uses the authenticated student from self_enroll even when the legacy studentId prop is missing', async () => {
     const { result } = renderHook(() => useEnrollClass({ studentId: undefined, refresh: mockRefresh }));
 
     await act(async () => {
       await result.current.enroll('class-001', new Date('2026-07-10'));
     });
 
-    expect(mockEnrollStudent).not.toHaveBeenCalled();
+    expect(mockSelfEnroll).toHaveBeenCalledWith('class-001');
   });
 });
 

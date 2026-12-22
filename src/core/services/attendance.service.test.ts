@@ -232,45 +232,6 @@ describe('attendanceService', () => {
   });
 
   // ────────────────────────────────────────────
-  // markAttendance (deprecated shim → mark_attendance RPC)
-  // ────────────────────────────────────────────
-  describe('markAttendance', () => {
-    it('debería delegar en el RPC mapeando "present" → "attended"', async () => {
-      mockRpc.mockResolvedValue({ data: null, error: null });
-
-      await attendanceService.markAttendance('enr-001', '2024-06-15', 'present');
-
-      expect(mockRpc).toHaveBeenCalledWith('mark_attendance', {
-        p_enrollment_id: 'enr-001',
-        p_attendance_status: 'attended',
-      });
-      expect(mockFrom).not.toHaveBeenCalled();
-    });
-
-    it('debería mantener otros status sin mapear ("absent")', async () => {
-      mockRpc.mockResolvedValue({ data: null, error: null });
-
-      await attendanceService.markAttendance('enr-001', '2024-06-15', 'absent');
-
-      expect(mockRpc).toHaveBeenCalledWith('mark_attendance', {
-        p_enrollment_id: 'enr-001',
-        p_attendance_status: 'absent',
-      });
-    });
-
-    it('debería lanzar error si falla', async () => {
-      mockRpc.mockResolvedValue({
-        data: null,
-        error: new Error('Error al marcar asistencia'),
-      });
-
-      await expect(attendanceService.markAttendance('enr-001', '2024-06-15', 'present')).rejects.toThrow(
-        'Error al marcar asistencia'
-      );
-    });
-  });
-
-  // ────────────────────────────────────────────
   // getStudentAttendances (con data mapping)
   // ────────────────────────────────────────────
   describe('getStudentAttendances', () => {
@@ -331,44 +292,4 @@ describe('attendanceService', () => {
     });
   });
 
-  // ────────────────────────────────────────────
-  // toggleStudentBooking (status mapping)
-  // ────────────────────────────────────────────
-  describe('toggleStudentBooking', () => {
-    it('debería mapear "confirmed" → "pending"', async () => {
-      mockFrom.mockReturnValue({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      });
-
-      await attendanceService.toggleStudentBooking('enr-001', '2024-06-15', 'confirmed');
-
-      expect(mockFrom).toHaveBeenCalledWith('enrollments');
-    });
-
-    it('debería mantener "cancelled" sin mapear', async () => {
-      mockFrom.mockReturnValue({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      });
-
-      await attendanceService.toggleStudentBooking('enr-001', '2024-06-15', 'cancelled');
-
-      expect(mockFrom).toHaveBeenCalledWith('enrollments');
-    });
-
-    it('debería lanzar error si falla', async () => {
-      mockFrom.mockReturnValue({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: new Error('Error al cambiar estado') }),
-        })),
-      });
-
-      await expect(attendanceService.toggleStudentBooking('enr-001', '2024-06-15', 'confirmed')).rejects.toThrow(
-        'Error al cambiar estado'
-      );
-    });
-  });
 });

@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useUsersStore } from './useUsersStore';
 
-const { mockGetStudents, mockGetTeachers, mockCreateUser, mockDeleteUser } = vi.hoisted(() => ({
+const { mockGetStudents, mockGetTeachers, mockDeleteUser } = vi.hoisted(() => ({
   mockGetStudents: vi.fn(),
   mockGetTeachers: vi.fn(),
-  mockCreateUser: vi.fn(),
   mockDeleteUser: vi.fn(),
 }));
 
@@ -12,7 +11,6 @@ vi.mock('../services/users.service', () => ({
   usersService: {
     getStudents: mockGetStudents,
     getTeachers: mockGetTeachers,
-    createUser: mockCreateUser,
     deleteUser: mockDeleteUser,
   },
 }));
@@ -98,62 +96,6 @@ describe('useUsersStore', () => {
       await useUsersStore.getState().fetchTeachers();
 
       expect(useUsersStore.getState().error).toBe('Error al obtener profesores');
-      expect(useUsersStore.getState().loading).toBe(false);
-    });
-  });
-
-  // ────────────────────────────────────────────
-  // createUser
-  // ────────────────────────────────────────────
-  describe('createUser', () => {
-    it('debería crear alumno y recargar lista de alumnos', async () => {
-      mockCreateUser.mockResolvedValue(undefined);
-      mockGetStudents.mockResolvedValue([{ id: 'new', full_name: 'Nuevo', role: 'student' }]);
-
-      await useUsersStore.getState().createUser({
-        email: 'nuevo@test.com',
-        full_name: 'Nuevo',
-        role: 'student',
-        password: 'pass123',
-        studio_id: 'studio-001',
-      });
-
-      expect(mockCreateUser).toHaveBeenCalled();
-      expect(mockGetStudents).toHaveBeenCalled();
-      expect(useUsersStore.getState().students).toHaveLength(1);
-      expect(useUsersStore.getState().loading).toBe(false);
-    });
-
-    it('debería crear profesor y recargar lista de profesores', async () => {
-      mockCreateUser.mockResolvedValue(undefined);
-      mockGetTeachers.mockResolvedValue([{ id: 'new', full_name: 'Nuevo Profe', role: 'teacher' }]);
-
-      await useUsersStore.getState().createUser({
-        email: 'profe@test.com',
-        full_name: 'Nuevo Profe',
-        role: 'teacher',
-        password: 'pass123',
-        studio_id: 'studio-001',
-      });
-
-      expect(mockGetTeachers).toHaveBeenCalled();
-      expect(useUsersStore.getState().teachers).toHaveLength(1);
-    });
-
-    it('debería manejar errores y relanzar', async () => {
-      mockCreateUser.mockRejectedValue(new Error('Error al crear'));
-
-      await expect(
-        useUsersStore.getState().createUser({
-          email: 'test@test.com',
-          full_name: 'Test',
-          role: 'student',
-          password: 'pass123',
-          studio_id: 'studio-001',
-        }),
-      ).rejects.toThrow('Error al crear');
-
-      expect(useUsersStore.getState().error).toBe('Error al crear');
       expect(useUsersStore.getState().loading).toBe(false);
     });
   });

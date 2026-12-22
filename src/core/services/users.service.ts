@@ -1,25 +1,13 @@
 import { supabase } from './supabase';
-import { createClient } from '@supabase/supabase-js';
 import { useAuthStore } from '../store/useAuthStore';
 import type { UserProfile } from '../types/users.types';
 import type { Specialty } from '../types/users.types';
 import type { StudentOnboardingPayload, TeacherOnboardingPayload } from '../types/users.types';
 import type {
   AssignStudentPlanResult,
-  CreateUserPayload,
   UpdateMemberProfileFields,
   UpdateMemberPayload
 } from '../types/users.types';
-
-// Cliente secundario para no pisar la sesión del administrador al crear usuarios
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-const authClient = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false
-  }
-});
 
 export const usersService = {
   async getStudents(studioId: string): Promise<UserProfile[]> {
@@ -44,45 +32,6 @@ export const usersService = {
 
     if (error) throw error;
     return data as UserProfile[];
-  },
-
-  /**
-   * @deprecated Replaced by `linkSelfAsTeacher` (admin-guarded RPC). Kept as a
-   * shim until slice B rewires the callers; will be deleted.
-   */
-  async addSelfAsTeacher(studioId: string): Promise<void> {
-    const {
-      data: { session },
-      error: sessionError,
-    } = await supabase.auth.getSession();
-
-    if (sessionError) throw sessionError;
-    if (!session?.user) throw new Error('No hay sesión activa');
-
-    const userId = session.user.id;
-
-    const { data: existing } = await supabase
-      .from('studio_members')
-      .select('*')
-      .eq('studio_id', studioId)
-      .eq('user_id', userId)
-      .eq('role', 'teacher')
-      .maybeSingle();
-
-    if (existing) throw new Error('Ya sos profesor de este estudio');
-
-    const { error } = await supabase.from('studio_members').insert([
-      { studio_id: studioId, user_id: userId, role: 'teacher' },
-    ]);
-
-    if (error) throw error;
-
-    // Mark onboarding as completed — the admin profile already exists,
-    // no need to go through teacher onboarding when switching roles.
-    await supabase
-      .from('profiles')
-      .update({ has_completed_onboarding: true })
-      .eq('id', userId);
   },
 
   /**
@@ -190,29 +139,6 @@ export const usersService = {
     if (error) throw new Error(error.message || 'No se pudo actualizar el perfil del miembro');
   },
 
-  /**
-   * @deprecated Replaced by `inviteMember` (create_member_invitation RPC). Kept
-   * as a shim until slice B rewires the callers; will be deleted.
-   */
-  async createUser(payload: CreateUserPayload): Promise<void> {
-    // 1. Crear en Auth (esto dispara el trigger handle_new_user en la DB)
-    const { data, error } = await authClient.auth.signUp({
-      email: payload.email,
-      password: payload.password,
-      options: {
-        data: {
-          full_name: payload.full_name,
-          phone: payload.phone,
-          role: payload.role,
-          studio_id: payload.studio_id
-        }
-      }
-    });
-
-    if (error) throw error;
-    if (!data.user) throw new Error('No se pudo crear el usuario');
-  },
-
   async updateUser(id: string, payload: UpdateMemberPayload): Promise<void> {
     // Strip `id` defensively: the primary key is never client-editable (the
     // column-grant whitelist already blocks it server-side).
@@ -248,30 +174,6 @@ export const usersService = {
   async updatePassword(newPassword: string): Promise<void> {
     const { error: authError } = await supabase.auth.updateUser({ password: newPassword });
     if (authError) throw authError;
-  },
-
-  /**
-   * @deprecated Replaced by `saveStudentOnboardingDetails`
-   * (save_student_onboarding_details RPC). Kept as a shim until slice B rewires
-   * the callers; will be deleted.
-   */
-  async saveOnboardingDetails(profileId: string, details: StudentOnboardingPayload): Promise<void> {
-    const studioId = useAuthStore.getState().current_studio_id;
-
-    // 1. Insert Student Details
-    const { error: detailsError } = await supabase
-      .from('student_details')
-      .insert([{ profile_id: profileId, studio_id: studioId, ...details }]);
-
-    if (detailsError) throw detailsError;
-
-    // 2. Mark Onboarding as Completed in Profiles
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .update({ has_completed_onboarding: true })
-      .eq('id', profileId);
-
-    if (profileError) throw profileError;
   },
 
   async saveTeacherOnboardingDetails(details: TeacherOnboardingPayload): Promise<void> {

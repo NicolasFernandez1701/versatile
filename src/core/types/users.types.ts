@@ -1,3 +1,8 @@
+import type { UseDateInputResult } from '@/core/hooks/onboarding/useDateInput';
+import type { UsePasswordStepResult } from '@/core/hooks/onboarding/usePasswordStep';
+import type { PlanEntity } from './plans.types';
+import type { AppUser } from './auth.types';
+
 export interface UserProfile {
   id: string;
   full_name: string;
@@ -104,15 +109,6 @@ export interface TeacherOnboardingPayload {
   specialties: string[];
 }
 
-export interface CreateUserPayload {
-  email: string;
-  full_name: string;
-  phone?: string;
-  role: 'student' | 'teacher';
-  password: string;
-  studio_id: string;
-}
-
 export interface AssignStudentPlanResult {
   planChangeAudited: boolean;
 }
@@ -135,4 +131,128 @@ export interface UpdateMemberProfileFields {
  * update: the primary key is never client-editable.
  */
 export type UpdateMemberPayload = Omit<Partial<UserProfile>, 'id'>;
+
+// T3 security RPC adoption types
+export interface UseStudentFormOptions {
+  initialData?: UserProfile | null;
+  onSuccess?: () => void;
+}
+
+export interface UseStudentFormResult {
+  fullName: string;
+  email: string;
+  phone: string;
+  promoDiscountPct: number;
+  promoExpirationDate: string;
+  availablePlans: PlanEntity[];
+  plansLoading: boolean;
+  planId: string;
+  setPlanId: (id: string) => void;
+  loading: boolean;
+  error: string;
+  invitationLink: string | null;
+  setField: (field: string, value: string | number) => void;
+  reset: () => void;
+  dismissInvitation: () => void;
+  handleSubmit: () => Promise<void>;
+}
+
+export interface UseTeacherFormOptions {
+  initialData?: UserProfile | null;
+  onSuccess?: () => void;
+}
+
+export interface UseTeacherFormResult {
+  fullName: string;
+  email: string;
+  phone: string;
+  loading: boolean;
+  error: string;
+  invitationLink: string | null;
+  setField: (field: string, value: string | number) => void;
+  reset: () => void;
+  dismissInvitation: () => void;
+  handleSubmit: () => Promise<void>;
+}
+
+export interface UseAdminProfileResult {
+  user: AppUser | null;
+  isAdmin: boolean;
+  fullName: string;
+  phone: string;
+  saving: boolean;
+  error: string;
+  setFullName: (value: string) => void;
+  setPhone: (value: string) => void;
+  save: () => Promise<void>;
+  logout: () => Promise<void>;
+}
+
+export interface StudentFormModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  studentId?: string | null; // Si viene null, estamos creando. Si no, editando.
+  onSuccess: () => void;
+}
+
+export interface TeacherFormModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+  initialData?: UserProfile | null;
+}
+
+export interface UseStudentOnboardingResult {
+  step: number;
+  totalSteps: number;
+  isSubmitting: boolean;
+  passwordStep: UsePasswordStepResult;
+  dateInput: UseDateInputResult;
+  documentId: string;
+  setDocumentId: (value: string) => void;
+  age: string;
+  setAge: (value: string) => void;
+  address: string;
+  setAddress: (value: string) => void;
+  occupation: string;
+  setOccupation: (value: string) => void;
+  emergencyName: string;
+  setEmergencyName: (value: string) => void;
+  emergencyPhone: string;
+  setEmergencyPhone: (value: string) => void;
+  chronicDiseases: string;
+  setChronicDiseases: (value: string) => void;
+  allergies: string;
+  setAllergies: (value: string) => void;
+  recentInjuries: string;
+  setRecentInjuries: (value: string) => void;
+  medications: string;
+  setMedications: (value: string) => void;
+  hasMedicalCert: 'yes' | 'no';
+  setHasMedicalCert: (value: 'yes' | 'no') => void;
+  medicalCertFile: File | null;
+  setMedicalCertFile: (file: File | null) => void;
+  currentlyActive: boolean;
+  setCurrentlyActive: (value: boolean) => void;
+  trainingExperience: string;
+  setTrainingExperience: (value: string) => void;
+  dailyActivity: string;
+  setDailyActivity: (value: string) => void;
+  objectives: string[];
+  handleObjectiveToggle: (objective: string) => void;
+  objectiveOptions: string[];
+  preferredSchedule: string;
+  setPreferredSchedule: (value: string) => void;
+  agreedData: boolean;
+  setAgreedData: (value: boolean) => void;
+  agreedMedical: boolean;
+  setAgreedMedical: (value: boolean) => void;
+  agreedRules: boolean;
+  setAgreedRules: (value: boolean) => void;
+  agreedImage: boolean;
+  setAgreedImage: (value: boolean) => void;
+  handleNext: () => Promise<void>;
+  handlePrev: () => void;
+  handleSubmit: () => Promise<void>;
+}
 

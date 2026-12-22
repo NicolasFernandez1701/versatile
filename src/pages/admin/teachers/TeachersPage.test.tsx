@@ -6,7 +6,8 @@ import type { UserProfile } from '@/core/types/users.types';
 
 // --- Hoisted mocks ---
 
-const mockAddSelfAsTeacher = vi.hoisted(() => vi.fn());
+const mockLinkSelfAsTeacher = vi.hoisted(() => vi.fn());
+const mockCompleteOnboarding = vi.hoisted(() => vi.fn());
 const mockGetCurrentUser = vi.hoisted(() => vi.fn());
 const mockFetchTeachers = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
@@ -18,7 +19,8 @@ const mockUseUsersStore = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/services', () => ({
   usersService: {
-    addSelfAsTeacher: mockAddSelfAsTeacher,
+    linkSelfAsTeacher: mockLinkSelfAsTeacher,
+    completeOnboarding: mockCompleteOnboarding,
     deleteUser: vi.fn(),
   },
   authService: {
@@ -95,7 +97,8 @@ function getButton() {
 describe('TeachersPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAddSelfAsTeacher.mockResolvedValue(undefined);
+    mockLinkSelfAsTeacher.mockResolvedValue(undefined);
+    mockCompleteOnboarding.mockResolvedValue(undefined);
     mockGetCurrentUser.mockResolvedValue(null);
     mockDeleteUser.mockResolvedValue(undefined);
     setupUsersStore();
@@ -158,20 +161,21 @@ describe('TeachersPage', () => {
     expect(getButton()).toBeInTheDocument();
   });
 
-  it('llama a addSelfAsTeacher con el studio actual al hacer click', async () => {
+  it('llama a linkSelfAsTeacher con el studio actual y completa el onboarding al hacer click', async () => {
     setupAuthStore([{ studio_id: STUDIO_ID, studio_name: 'Studio', role: 'admin' }]);
 
     renderPage();
     fireEvent.click(getButton()!);
 
     await waitFor(() => {
-      expect(mockAddSelfAsTeacher).toHaveBeenCalledWith(STUDIO_ID);
+      expect(mockLinkSelfAsTeacher).toHaveBeenCalledWith(STUDIO_ID);
     });
+    expect(mockCompleteOnboarding).toHaveBeenCalled();
   });
 
   it('deshabilita el botón mientras la solicitud está en curso', async () => {
     let resolvePromise: () => void = () => {};
-    mockAddSelfAsTeacher.mockImplementation(
+    mockLinkSelfAsTeacher.mockImplementation(
       () => new Promise<void>((resolve) => { resolvePromise = resolve; })
     );
 
@@ -207,7 +211,7 @@ describe('TeachersPage', () => {
   });
 
   it('muestra error cuando la solicitud falla', async () => {
-    mockAddSelfAsTeacher.mockRejectedValueOnce(new Error('Ya sos profesor de este estudio'));
+    mockLinkSelfAsTeacher.mockRejectedValueOnce(new Error('Ya sos profesor de este estudio'));
     setupAuthStore([{ studio_id: STUDIO_ID, studio_name: 'Studio', role: 'admin' }]);
 
     renderPage();

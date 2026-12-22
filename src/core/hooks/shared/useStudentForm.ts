@@ -2,40 +2,18 @@ import { useState, useCallback, useMemo } from 'react';
 import { usersService, plansService } from '@/core/services';
 import { useAsyncResource } from './useAsyncResource';
 import { useAlert } from '@/ui/useAlert';
-import { useAuthStore } from '@/core/store/useAuthStore';
-import type { UserProfile } from '@/core/types/users.types';
+import type { UseStudentFormOptions, UseStudentFormResult } from '@/core/types/users.types';
 import type { PlanEntity } from '@/core/types/plans.types';
-
-export interface UseStudentFormOptions {
-  initialData?: UserProfile | null;
-  onSuccess?: () => void;
-}
-
-export interface UseStudentFormResult {
-  fullName: string;
-  email: string;
-  promoDiscountPct: number;
-  promoExpirationDate: string;
-  availablePlans: PlanEntity[];
-  plansLoading: boolean;
-  planId: string;
-  setPlanId: (id: string) => void;
-  loading: boolean;
-  error: string;
-  setField: (field: string, value: string | number) => void;
-  reset: () => void;
-  handleSubmit: () => Promise<void>;
-}
 
 export function useStudentForm({
   initialData,
   onSuccess,
 }: UseStudentFormOptions = {}): UseStudentFormResult {
-  const { current_studio_id } = useAuthStore();
   const { showAlert, showError, showSuccess } = useAlert();
 
   const [fullName, setFullName] = useState(initialData?.full_name || '');
   const [email, setEmail] = useState(initialData?.email || '');
+  const [phone, setPhone] = useState(initialData?.phone || '');
   const [promoDiscountPct, setPromoDiscountPct] = useState(initialData?.promotion_discount_pct || 0);
   const [promoExpirationDate, setPromoExpirationDate] = useState(
     initialData?.promotion_expiration_date || '',
@@ -43,6 +21,7 @@ export function useStudentForm({
   const [planId, setPlanId] = useState(initialData?.plan_id ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [invitationLink, setInvitationLink] = useState<string | null>(null);
 
   // Only an existing student can change plans from this form; a brand-new
   // student has no plan to pick here, so the fetch stays disabled on create.
@@ -63,18 +42,26 @@ export function useStudentForm({
     if (initialData) {
       setFullName(initialData.full_name || '');
       setEmail(initialData.email || '');
+      setPhone(initialData.phone || '');
       setPromoDiscountPct(initialData.promotion_discount_pct || 0);
       setPromoExpirationDate(initialData.promotion_expiration_date || '');
       setPlanId(initialData.plan_id ?? '');
     } else {
       setFullName('');
       setEmail('');
+      setPhone('');
       setPromoDiscountPct(0);
       setPromoExpirationDate('');
       setPlanId('');
     }
     setError('');
+    setInvitationLink(null);
   }, [initialData]);
+
+  const dismissInvitation = useCallback(() => {
+    setInvitationLink(null);
+    onSuccess?.();
+  }, [onSuccess]);
 
   const setField = useCallback((field: string, value: string | number) => {
     const stringValue = String(value);
@@ -84,6 +71,9 @@ export function useStudentForm({
         break;
       case 'email':
         setEmail(stringValue);
+        break;
+      case 'phone':
+        setPhone(stringValue);
         break;
       case 'promoDiscountPct':
         setPromoDiscountPct(Number(value));
@@ -106,24 +96,19 @@ export function useStudentForm({
     setLoading(true);
     try {
       if (!initialData) {
-        // Intentional product decision (accepted debt): admin-created accounts
-        // start with this shared default, and the app forces a password change
-        // on first login (ProtectedRoute gates on has_completed_onboarding ->
-        // /onboarding, whose password step says the initial password must be
-        // changed). Residual window until that first login is accepted; the
-        // recommended follow-up is a per-account random password shown once.
-        await usersService.createUser({
-          email,
-          full_name: fullName,
-          role: 'student',
-          password: 'password123',
-          studio_id: current_studio_id || '',
-        });
-        showSuccess('Alumno creado con éxito.');
+        // Invitation-only signup (migration 010): only the email reaches the
+        // RPC. full_name/phone are collected for the admin's reference and
+        // become editable via updateMemberProfile after registration.
+        await usersService.inviteMember({ email, role: 'student' });
+        setInvitationLink(
+          `${window.location.origin}/register?email=${encodeURIComponent(email)}`,
+        );
+        showSuccess('Invitación creada');
+        return;
       } else {
-        await usersService.updateUser(initialData.id, {
+        await usersService.updateMemberProfile(initialData.id, {
           full_name: fullName,
-          email,
+          phone: phone.trim() || undefined,
           promotion_discount_pct: promoDiscountPct,
           promotion_expiration_date: promoExpirationDate || undefined,
         });
@@ -160,10 +145,10 @@ export function useStudentForm({
     initialData,
     fullName,
     email,
+    phone,
     promoDiscountPct,
     promoExpirationDate,
     planId,
-    current_studio_id,
     onSuccess,
     showAlert,
     showError,
@@ -173,6 +158,7 @@ export function useStudentForm({
   return {
     fullName,
     email,
+    phone,
     promoDiscountPct,
     promoExpirationDate,
     availablePlans,
@@ -181,8 +167,10 @@ export function useStudentForm({
     setPlanId,
     loading,
     error,
+    invitationLink,
     setField,
     reset,
+    dismissInvitation,
     handleSubmit,
   };
 }

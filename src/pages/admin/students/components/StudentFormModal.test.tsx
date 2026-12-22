@@ -6,8 +6,8 @@ import { StudentFormModal } from './StudentFormModal';
 import type { UserProfile } from '@/core/types/users.types';
 import type { PlanEntity } from '@/core/types/plans.types';
 
-const mockCreateUser = vi.hoisted(() => vi.fn());
-const mockUpdateUser = vi.hoisted(() => vi.fn());
+const mockInviteMember = vi.hoisted(() => vi.fn());
+const mockUpdateMemberProfile = vi.hoisted(() => vi.fn());
 const mockAssignStudentPlan = vi.hoisted(() => vi.fn());
 const mockGetActivePlans = vi.hoisted(() => vi.fn());
 const mockShowAlert = vi.hoisted(() => vi.fn());
@@ -20,8 +20,8 @@ const mockUseUsersStore = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/services', () => ({
   usersService: {
-    createUser: mockCreateUser,
-    updateUser: mockUpdateUser,
+    inviteMember: mockInviteMember,
+    updateMemberProfile: mockUpdateMemberProfile,
     assignStudentPlan: mockAssignStudentPlan,
   },
   plansService: {
@@ -129,8 +129,8 @@ describe('StudentFormModal', () => {
     vi.clearAllMocks();
     mockUseAuthStore.mockReturnValue({ current_studio_id: 'studio-001' });
     mockUseUsersStore.mockReturnValue({ students: [studentA, studentB] });
-    mockCreateUser.mockResolvedValue(undefined);
-    mockUpdateUser.mockResolvedValue(undefined);
+    mockInviteMember.mockResolvedValue('inv-001');
+    mockUpdateMemberProfile.mockResolvedValue(undefined);
     mockAssignStudentPlan.mockResolvedValue({ planChangeAudited: true });
     mockGetActivePlans.mockResolvedValue(mockPlans);
   });
@@ -149,6 +149,7 @@ describe('StudentFormModal', () => {
 
     expect(screen.getByLabelText('Nombre Completo')).toHaveValue('Ana Alumna');
     expect(screen.getByLabelText('Correo Electrónico')).toHaveValue('ana@test.com');
+    expect(screen.getByLabelText('Correo Electrónico')).toHaveAttribute('readonly');
     expect(screen.getByLabelText('Descuento Promocional (%)')).toHaveValue(10);
     expect(screen.getByLabelText('Vencimiento de Promo')).toHaveValue('2026-12-31');
 
@@ -214,9 +215,50 @@ describe('StudentFormModal', () => {
     expect(screen.getByText('Registrar Nuevo Alumno')).toBeInTheDocument();
     expect(screen.getByLabelText('Nombre Completo')).toHaveValue('');
     expect(screen.getByLabelText('Correo Electrónico')).toHaveValue('');
+    expect(screen.getByLabelText('Teléfono')).toHaveValue('');
     expect(screen.queryByLabelText('Descuento Promocional (%)')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Plan')).not.toBeInTheDocument();
-    expect(screen.getByText(/password123/)).toBeInTheDocument();
+    expect(screen.queryByText(/password123/)).not.toBeInTheDocument();
+  });
+
+  it('crea una invitación, muestra el enlace y difiere onSuccess hasta cerrar', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(
+      <MemoryRouter>
+        <StudentFormModal
+          isOpen
+          onClose={mockOnClose}
+          studentId={null}
+          onSuccess={mockOnSuccess}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Nombre Completo'), { target: { value: 'Juan Pérez' } });
+    fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '555-9999' } });
+    fireEvent.change(screen.getByLabelText('Correo Electrónico'), {
+      target: { value: 'juan@test.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+
+    const expectedLink = `${window.location.origin}/register?email=${encodeURIComponent('juan@test.com')}`;
+    await waitFor(() => expect(screen.getByText(expectedLink)).toBeInTheDocument());
+
+    expect(mockInviteMember).toHaveBeenCalledWith({ email: 'juan@test.com', role: 'student' });
+    expect(mockOnSuccess).not.toHaveBeenCalled();
+    expect(screen.getByText(/nombre y el teléfono se podrán editar/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Copiar enlace/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expectedLink));
+    expect(screen.getByText('Enlace copiado')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar/ }));
+    expect(mockOnSuccess).toHaveBeenCalled();
   });
 
   it('mantiene el formulario montado al alternar isOpen sin cambiar la key (contrato aceptado)', () => {
@@ -295,7 +337,9 @@ describe('StudentFormModal', () => {
     fireEvent.change(screen.getByLabelText('Plan'), { target: { value: 'plan-002' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
 
+    await waitFor(() => expect(mockUpdateMemberProfile).toHaveBeenCalled());
     await waitFor(() => expect(mockAssignStudentPlan).toHaveBeenCalledWith('stu-a', 'plan-002'));
+    expect(mockUpdateMemberProfile.mock.calls[0][1]).not.toHaveProperty('email');
   });
 
   it('advierte que la asignación desde el formulario no registra ningún pago', () => {

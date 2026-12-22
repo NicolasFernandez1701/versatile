@@ -7,12 +7,14 @@ const mockFetchTeachers = vi.hoisted(() => vi.fn());
 const mockReset = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
-const mockAddSelfAsTeacher = vi.hoisted(() => vi.fn());
+const mockLinkSelfAsTeacher = vi.hoisted(() => vi.fn());
+const mockCompleteOnboarding = vi.hoisted(() => vi.fn());
 const mockGetCurrentUser = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/services', () => ({
   usersService: {
-    addSelfAsTeacher: mockAddSelfAsTeacher,
+    linkSelfAsTeacher: mockLinkSelfAsTeacher,
+    completeOnboarding: mockCompleteOnboarding,
   },
   authService: {
     getCurrentUser: mockGetCurrentUser,

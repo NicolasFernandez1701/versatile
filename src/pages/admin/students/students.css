@@ -95,3 +95,34 @@
   background-color: #3e1c1f;
   color: #e57373;
 }
+
+/* Invitation success state (create-member flow) */
+.invitation-success {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.invitation-success__title {
+  margin: 0;
+  color: var(--primary-color);
+}
+
+.invitation-success__link {
+  background-color: var(--background-color);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+
+.invitation-success__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.invitation-success__note {
+  font-size: 0.85rem;
+}

@@ -1,26 +1,39 @@
-import { useAuthStore } from '@/core/store/useAuthStore';
-import { authService } from '@/core/services';
-import { useNavigate } from 'react-router-dom';
 import { LogOut, Sun, Moon, Monitor, Shield, Mail } from 'lucide-react';
 import './profile.css';
-import { ConfirmModal } from '@/ui';
+import { Button, ConfirmModal, Input } from '@/ui';
 import { useThemeStore } from '@/core/store/useThemeStore';
+import { useAdminProfile } from '@/core/hooks/admin/useAdminProfile';
 import { useState } from 'react';
 
 export function ProfilePage() {
-  const { user, logout } = useAuthStore();
+  const {
+    user,
+    isAdmin,
+    fullName,
+    phone,
+    saving,
+    error: profileError,
+    setFullName,
+    setPhone,
+    save,
+    logout,
+  } = useAdminProfile();
   const { theme: themeMode, setTheme } = useThemeStore();
-  const navigate = useNavigate();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  const profileRole = user?.profile?.role;
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await save();
+  };
 
   const handleLogout = () => {
     setShowLogoutConfirm(true);
   };
 
   const confirmLogout = async () => {
-    await authService.logout();
-    logout();
-    navigate('/login');
+    await logout();
   };
 
   const getInitials = (name: string) => {
@@ -52,7 +65,7 @@ export function ProfilePage() {
         </h2>
         <div className="role-badge">
           <Shield size={14} />
-          <span>{getRoleName(user?.profile?.role || user?.user_metadata?.role || 'student')}</span>
+          <span>{getRoleName(profileRole || 'student')}</span>
         </div>
       </div>
 
@@ -69,6 +82,48 @@ export function ProfilePage() {
             </div>
           </div>
         </div>
+
+        {isAdmin && (
+          <div className="profile-group">
+            <h3 className="section-title">Editar Perfil</h3>
+            <div className="profile-card">
+              <form className="standard-form" onSubmit={handleSaveProfile}>
+                <Input
+                  label="Nombre Completo"
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Teléfono"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+                <Input
+                  label="Correo Electrónico"
+                  type="email"
+                  value={user?.email || ''}
+                  readOnly
+                />
+                <p
+                  className="text-secondary"
+                  style={{ fontSize: '0.85rem', marginTop: '-0.5rem', marginBottom: '1rem' }}
+                >
+                  El correo electrónico se gestiona a nivel de autenticación y no se puede modificar
+                  desde acá.
+                </p>
+                {profileError && <div className="error-message">{profileError}</div>}
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <Button type="submit" variant="primary" loading={saving}>
+                    {saving ? 'Guardando...' : 'Guardar cambios'}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         <div className="profile-group">
           <h3 className="section-title">Apariencia y Tema</h3>

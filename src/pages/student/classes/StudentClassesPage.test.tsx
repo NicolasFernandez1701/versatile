@@ -7,14 +7,14 @@ import type { AttendanceRecord } from '@/core/types/attendance.types';
 import type { ClassEntity } from '@/core/types/classes.types';
 import type { StudentClassLimit } from '@/core/types/dashboard.types';
 
-const mockEnrollStudent = vi.hoisted(() => vi.fn());
+const mockSelfEnroll = vi.hoisted(() => vi.fn());
 const mockUnenrollStudent = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/services', () => ({
   enrollmentsService: {
-    enrollStudent: mockEnrollStudent,
+    selfEnroll: mockSelfEnroll,
     unenrollStudent: mockUnenrollStudent,
   },
 }));
@@ -192,20 +192,16 @@ describe('StudentClassesPage', () => {
     expect(getByText('Cancelar')).toBeTruthy();
   });
 
-  it('books the class with a real date instead of failing on an undefined one', async () => {
+  it('books the class through the self_enroll RPC', async () => {
     vi.setSystemTime(MONDAY_WEEK_CROSSES_MONTH);
-    mockEnrollStudent.mockResolvedValue(undefined);
+    mockSelfEnroll.mockResolvedValue(undefined);
     stubDataHook([], { loading: false, classesList: [WEDNESDAY_CLASS] });
 
     const { getByText } = render(<StudentClassesPage />);
     fireEvent.click(getByText('Reservar Lugar'));
 
     await waitFor(() => {
-      expect(mockEnrollStudent).toHaveBeenCalledWith(
-        'student-1',
-        'class-wed',
-        expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      );
+      expect(mockSelfEnroll).toHaveBeenCalledWith('class-wed');
     });
     expect(mockShowError).not.toHaveBeenCalled();
   });

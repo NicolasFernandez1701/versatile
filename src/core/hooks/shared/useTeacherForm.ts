@@ -1,30 +1,12 @@
 import { useState, useCallback } from 'react';
 import { usersService } from '@/core/services';
 import { useAlert } from '@/ui/useAlert';
-import { useAuthStore } from '@/core/store/useAuthStore';
-import type { UserProfile } from '@/core/types/users.types';
-
-export interface UseTeacherFormOptions {
-  initialData?: UserProfile | null;
-  onSuccess?: () => void;
-}
-
-export interface UseTeacherFormResult {
-  fullName: string;
-  email: string;
-  phone: string;
-  loading: boolean;
-  error: string;
-  setField: (field: string, value: string | number) => void;
-  reset: () => void;
-  handleSubmit: () => Promise<void>;
-}
+import type { UseTeacherFormOptions, UseTeacherFormResult } from '@/core/types/users.types';
 
 export function useTeacherForm({
   initialData,
   onSuccess,
 }: UseTeacherFormOptions = {}): UseTeacherFormResult {
-  const { current_studio_id } = useAuthStore();
   const { showError, showSuccess } = useAlert();
 
   const [fullName, setFullName] = useState(initialData?.full_name || '');
@@ -32,6 +14,7 @@ export function useTeacherForm({
   const [phone, setPhone] = useState(initialData?.phone || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [invitationLink, setInvitationLink] = useState<string | null>(null);
 
   const reset = useCallback(() => {
     if (initialData) {
@@ -44,7 +27,13 @@ export function useTeacherForm({
       setPhone('');
     }
     setError('');
+    setInvitationLink(null);
   }, [initialData]);
+
+  const dismissInvitation = useCallback(() => {
+    setInvitationLink(null);
+    onSuccess?.();
+  }, [onSuccess]);
 
   const setField = useCallback((field: string, value: string | number) => {
     const stringValue = String(value);
@@ -73,23 +62,19 @@ export function useTeacherForm({
     setLoading(true);
     try {
       if (!initialData) {
-        // Same intentional shared default as the student form: the app forces
-        // a password change on first login, and the residual window until then
-        // is accepted debt (see useStudentForm for the full rationale).
-        await usersService.createUser({
-          email,
-          full_name: fullName,
-          phone,
-          role: 'teacher',
-          password: 'password123',
-          studio_id: current_studio_id || '',
-        });
-        showSuccess('Profesor creado con éxito.');
+        // Invitation-only signup (migration 010): only the email reaches the
+        // RPC. full_name/phone are collected for display and become editable
+        // via updateMemberProfile after registration.
+        await usersService.inviteMember({ email, role: 'teacher' });
+        setInvitationLink(
+          `${window.location.origin}/register?email=${encodeURIComponent(email)}`,
+        );
+        showSuccess('Invitación creada');
+        return;
       } else {
-        await usersService.updateUser(initialData.id, {
+        await usersService.updateMemberProfile(initialData.id, {
           full_name: fullName,
-          email,
-          phone,
+          phone: phone.trim() || undefined,
         });
         showSuccess('Profesor actualizado con éxito.');
       }
@@ -101,7 +86,7 @@ export function useTeacherForm({
     } finally {
       setLoading(false);
     }
-  }, [initialData, fullName, email, phone, current_studio_id, onSuccess, showError, showSuccess]);
+  }, [initialData, fullName, email, phone, onSuccess, showError, showSuccess]);
 
   return {
     fullName,
@@ -109,8 +94,10 @@ export function useTeacherForm({
     phone,
     loading,
     error,
+    invitationLink,
     setField,
     reset,
+    dismissInvitation,
     handleSubmit,
   };
 }

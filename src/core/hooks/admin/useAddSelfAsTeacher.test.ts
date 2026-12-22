@@ -3,7 +3,8 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { useAddSelfAsTeacher, canAddSelfAsTeacher } from './useAddSelfAsTeacher';
 import type { StudioMembership } from '@/core/types/auth.types';
 
-const mockAddSelfAsTeacher = vi.hoisted(() => vi.fn());
+const mockLinkSelfAsTeacher = vi.hoisted(() => vi.fn());
+const mockCompleteOnboarding = vi.hoisted(() => vi.fn());
 const mockGetCurrentUser = vi.hoisted(() => vi.fn());
 const mockFetchTeachers = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
@@ -13,7 +14,8 @@ const mockUseAuthStore = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/services', () => ({
   usersService: {
-    addSelfAsTeacher: mockAddSelfAsTeacher,
+    linkSelfAsTeacher: mockLinkSelfAsTeacher,
+    completeOnboarding: mockCompleteOnboarding,
   },
   authService: {
     getCurrentUser: mockGetCurrentUser,
@@ -96,7 +98,8 @@ describe('canAddSelfAsTeacher', () => {
 describe('useAddSelfAsTeacher', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAddSelfAsTeacher.mockResolvedValue(undefined);
+    mockLinkSelfAsTeacher.mockResolvedValue(undefined);
+    mockCompleteOnboarding.mockResolvedValue(undefined);
     mockGetCurrentUser.mockResolvedValue(null);
   });
 
@@ -126,7 +129,7 @@ describe('useAddSelfAsTeacher', () => {
     expect(result.current.canAdd).toBe(false);
   });
 
-  it('calls addSelfAsTeacher, refreshes session and teachers on success', async () => {
+  it('links self as teacher via RPCs, refreshes session and teachers on success', async () => {
     const refreshedUser = { id: 'user-001' } as unknown as import('@/core/types/auth.types').AppUser;
     mockGetCurrentUser.mockResolvedValue(refreshedUser);
     setupStore([{ studio_id: STUDIO_ID, studio_name: 'Studio', role: 'admin' }]);
@@ -137,7 +140,8 @@ describe('useAddSelfAsTeacher', () => {
       await result.current.addSelfAsTeacher();
     });
 
-    expect(mockAddSelfAsTeacher).toHaveBeenCalledWith(STUDIO_ID);
+    expect(mockLinkSelfAsTeacher).toHaveBeenCalledWith(STUDIO_ID);
+    expect(mockCompleteOnboarding).toHaveBeenCalled();
     expect(mockGetCurrentUser).toHaveBeenCalled();
     expect(mockSetUser).toHaveBeenCalledWith(refreshedUser);
     expect(mockShowSuccess).toHaveBeenCalledWith('Ahora sos profesor de este estudio.');
@@ -153,11 +157,12 @@ describe('useAddSelfAsTeacher', () => {
       await result.current.addSelfAsTeacher();
     });
 
-    expect(mockAddSelfAsTeacher).not.toHaveBeenCalled();
+    expect(mockLinkSelfAsTeacher).not.toHaveBeenCalled();
+    expect(mockCompleteOnboarding).not.toHaveBeenCalled();
   });
 
-  it('shows error when addSelfAsTeacher fails', async () => {
-    mockAddSelfAsTeacher.mockRejectedValueOnce(new Error('Ya sos profesor'));
+  it('shows error when the RPC fails', async () => {
+    mockLinkSelfAsTeacher.mockRejectedValueOnce(new Error('Ya sos profesor'));
     setupStore([{ studio_id: STUDIO_ID, studio_name: 'Studio', role: 'admin' }]);
 
     const { result } = renderHook(() => useAddSelfAsTeacher());
