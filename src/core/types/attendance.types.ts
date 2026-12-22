@@ -1,3 +1,24 @@
+/**
+ * Attendance values allowed by the enrollments.attendance_status CHECK
+ * constraint and by the mark_attendance RPC. Note that 'confirmed' is NOT a
+ * valid DB value (the legacy TS union was wrong).
+ */
+export type AttendanceStatus = 'pending' | 'attended' | 'absent' | 'cancelled';
+
+export interface EnrollmentRow {
+  id: string;
+  student_id: string;
+  class_id: string;
+  reservation_date: string;
+  attendance_status: AttendanceStatus;
+  profiles?: {
+    id: string;
+    full_name: string;
+    email: string;
+    phone: string;
+  }[];
+}
+
 export interface AttendanceRecord {
   id: string; // Will map to enrollment id
   enrollment_id: string; // Will also map to enrollment id for backwards compatibility

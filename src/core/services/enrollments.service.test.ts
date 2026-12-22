@@ -67,8 +67,9 @@ function mockPaymentCount(count: number) {
 // 2. Mock de dependencias
 // ──────────────────────────────────────────────
 
-const { mockFrom } = vi.hoisted(() => ({
+const { mockFrom, mockRpc } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
+  mockRpc: vi.fn(),
 }));
 
 const { mockGetPlanById } = vi.hoisted(() => ({
@@ -80,7 +81,7 @@ const { mockGetRemainingQuota } = vi.hoisted(() => ({
 }));
 
 vi.mock('./supabase', () => ({
-  supabase: { from: mockFrom },
+  supabase: { from: mockFrom, rpc: mockRpc },
 }));
 
 vi.mock('./plans.service', () => ({
@@ -103,6 +104,7 @@ describe('enrollmentsService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFrom.mockReset();
+    mockRpc.mockReset();
     mockGetPlanById.mockReset();
     mockGetRemainingQuota.mockReset();
   });
@@ -471,6 +473,43 @@ describe('enrollmentsService', () => {
       setupSuccessfulEnrollment(1);
 
       await expect(enrollmentsService.enrollStudent(studentId, classId, reservationDate)).resolves.toBeUndefined();
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // selfEnroll — self_enroll RPC (migration 010)
+  // ────────────────────────────────────────────
+  describe('selfEnroll', () => {
+    it('debería inscribir al alumno vía RPC con el class_id', async () => {
+      mockRpc.mockResolvedValue({ data: null, error: null });
+
+      await enrollmentsService.selfEnroll('cls-001');
+
+      expect(mockRpc).toHaveBeenCalledWith('self_enroll', { p_class_id: 'cls-001' });
+      // No client-side INSERT: studio_id, student_id and status are derived server-side.
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('debería propagar el mensaje real del RPC cuando ya está inscripto', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'Ya estás inscripto en esta clase para ese día.' },
+      });
+
+      await expect(enrollmentsService.selfEnroll('cls-001')).rejects.toThrow(
+        'Ya estás inscripto en esta clase para ese día.'
+      );
+    });
+
+    it('debería propagar el mensaje real del RPC cuando el guard rechaza la inscripción', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'Solo un alumno del estudio puede inscribirse en esta clase' },
+      });
+
+      await expect(enrollmentsService.selfEnroll('cls-001')).rejects.toThrow(
+        'Solo un alumno del estudio puede inscribirse en esta clase'
+      );
     });
   });
 

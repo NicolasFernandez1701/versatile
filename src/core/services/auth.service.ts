@@ -52,6 +52,15 @@ export const authService = {
     if (error) throw error;
   },
 
+  /**
+   * Sends the password recovery email. `redirectTo` is the URL the recovery
+   * link points to (the /reset-password route).
+   */
+  async resetPasswordForEmail(email: string, redirectTo: string) {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) throw error;
+  },
+
   async getCurrentUser(): Promise<AppUser | null> {
     const {
       data: { session },

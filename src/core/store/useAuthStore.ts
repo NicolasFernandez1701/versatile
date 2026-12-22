@@ -33,7 +33,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isAuthenticated: !!user,
       memberships,
       activeRole: firstMembership?.role ?? null,
-      role: firstMembership?.role ?? user?.profile?.role ?? user?.user_metadata?.role ?? null,
+      // Role comes only from server-derived data: the active membership or the
+      // profile row. user_metadata is client-controlled and untrusted, so it is
+      // never a role source (audit finding #7).
+      role: firstMembership?.role ?? user?.profile?.role ?? null,
       current_studio_id: firstMembership?.studio_id ?? null,
       membership: firstMembership
     });

@@ -15,6 +15,7 @@ const { mockFrom, mockAuth } = vi.hoisted(() => {
     signOut: vi.fn(),
     getSession: vi.fn(),
     onAuthStateChange: vi.fn(),
+    resetPasswordForEmail: vi.fn(),
   };
 
   return { mockFrom, mockAuth };
@@ -137,6 +138,35 @@ describe('authService', () => {
       mockAuth.signOut.mockResolvedValue({ error: new Error('Error al cerrar sesión') });
 
       await expect(authService.logout()).rejects.toThrow('Error al cerrar sesión');
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // resetPasswordForEmail
+  // ────────────────────────────────────────────
+  describe('resetPasswordForEmail', () => {
+    it('debería solicitar el email de recuperación con redirectTo', async () => {
+      mockAuth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
+
+      await authService.resetPasswordForEmail(
+        'user@test.com',
+        'https://app.test/reset-password',
+      );
+
+      expect(mockAuth.resetPasswordForEmail).toHaveBeenCalledWith('user@test.com', {
+        redirectTo: 'https://app.test/reset-password',
+      });
+    });
+
+    it('debería lanzar error si la solicitud falla', async () => {
+      mockAuth.resetPasswordForEmail.mockResolvedValue({
+        data: null,
+        error: new Error('Rate limit exceeded'),
+      });
+
+      await expect(
+        authService.resetPasswordForEmail('user@test.com', 'https://app.test/reset-password'),
+      ).rejects.toThrow('Rate limit exceeded');
     });
   });
 

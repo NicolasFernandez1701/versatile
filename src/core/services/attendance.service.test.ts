@@ -44,12 +44,13 @@ const mockRawEnrollments = [
 // 2. Mock de Supabase
 // ──────────────────────────────────────────────
 
-const { mockFrom } = vi.hoisted(() => ({
+const { mockFrom, mockRpc } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
+  mockRpc: vi.fn(),
 }));
 
 vi.mock('./supabase', () => ({
-  supabase: { from: mockFrom },
+  supabase: { from: mockFrom, rpc: mockRpc },
 }));
 
 describe('attendanceService', () => {
@@ -177,38 +178,90 @@ describe('attendanceService', () => {
   });
 
   // ────────────────────────────────────────────
-  // markAttendance (status mapping)
+  // setAttendanceStatus — mark_attendance RPC (migration 010)
+  // ────────────────────────────────────────────
+  describe('setAttendanceStatus', () => {
+    it('debería llamar al RPC mark_attendance con el enrollment y el estado', async () => {
+      mockRpc.mockResolvedValue({ data: null, error: null });
+
+      await attendanceService.setAttendanceStatus('enr-001', 'attended');
+
+      expect(mockRpc).toHaveBeenCalledWith('mark_attendance', {
+        p_enrollment_id: 'enr-001',
+        p_attendance_status: 'attended',
+      });
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('debería aceptar los cuatro estados válidos del CHECK de la DB', async () => {
+      mockRpc.mockResolvedValue({ data: null, error: null });
+
+      await attendanceService.setAttendanceStatus('enr-001', 'pending');
+      await attendanceService.setAttendanceStatus('enr-001', 'absent');
+      await attendanceService.setAttendanceStatus('enr-001', 'cancelled');
+
+      expect(mockRpc).toHaveBeenNthCalledWith(1, 'mark_attendance', {
+        p_enrollment_id: 'enr-001',
+        p_attendance_status: 'pending',
+      });
+      expect(mockRpc).toHaveBeenNthCalledWith(2, 'mark_attendance', {
+        p_enrollment_id: 'enr-001',
+        p_attendance_status: 'absent',
+      });
+      expect(mockRpc).toHaveBeenNthCalledWith(3, 'mark_attendance', {
+        p_enrollment_id: 'enr-001',
+        p_attendance_status: 'cancelled',
+      });
+    });
+
+    // Type-level only: 'confirmed' is not a valid AttendanceStatus, so passing it
+    // is a compile error. No runtime guard is needed because the DB CHECK rejects it.
+    it('debería propagar el mensaje real del RPC cuando el guard rechaza la operación', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: {
+          message:
+            'Solo un administrador del estudio o el profesor de la clase puede marcar asistencia',
+        },
+      });
+
+      await expect(attendanceService.setAttendanceStatus('enr-001', 'attended')).rejects.toThrow(
+        'Solo un administrador del estudio o el profesor de la clase puede marcar asistencia'
+      );
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // markAttendance (deprecated shim → mark_attendance RPC)
   // ────────────────────────────────────────────
   describe('markAttendance', () => {
-    it('debería marcar asistencia con status "present" → "attended"', async () => {
-      mockFrom.mockReturnValue({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      });
+    it('debería delegar en el RPC mapeando "present" → "attended"', async () => {
+      mockRpc.mockResolvedValue({ data: null, error: null });
 
       await attendanceService.markAttendance('enr-001', '2024-06-15', 'present');
 
-      expect(mockFrom).toHaveBeenCalledWith('enrollments');
+      expect(mockRpc).toHaveBeenCalledWith('mark_attendance', {
+        p_enrollment_id: 'enr-001',
+        p_attendance_status: 'attended',
+      });
+      expect(mockFrom).not.toHaveBeenCalled();
     });
 
     it('debería mantener otros status sin mapear ("absent")', async () => {
-      mockFrom.mockReturnValue({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      });
+      mockRpc.mockResolvedValue({ data: null, error: null });
 
       await attendanceService.markAttendance('enr-001', '2024-06-15', 'absent');
 
-      expect(mockFrom).toHaveBeenCalledWith('enrollments');
+      expect(mockRpc).toHaveBeenCalledWith('mark_attendance', {
+        p_enrollment_id: 'enr-001',
+        p_attendance_status: 'absent',
+      });
     });
 
     it('debería lanzar error si falla', async () => {
-      mockFrom.mockReturnValue({
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: new Error('Error al marcar asistencia') }),
-        })),
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: new Error('Error al marcar asistencia'),
       });
 
       await expect(attendanceService.markAttendance('enr-001', '2024-06-15', 'present')).rejects.toThrow(

@@ -1,22 +1,12 @@
 import { supabase } from './supabase';
 import type { EnrollmentEntity } from '../types/enrollments.types';
-import type { AttendanceRecord } from '../types/attendance.types';
+import type {
+  AttendanceRecord,
+  AttendanceStatus,
+  EnrollmentRow
+} from '../types/attendance.types';
 
-export type { AttendanceRecord } from '../types/attendance.types';
-
-interface EnrollmentRow {
-  id: string;
-  student_id: string;
-  class_id: string;
-  reservation_date: string;
-  attendance_status: 'pending' | 'attended' | 'absent' | 'cancelled';
-  profiles?: {
-    id: string;
-    full_name: string;
-    email: string;
-    phone: string;
-  }[];
-}
+export type { AttendanceRecord, AttendanceStatus } from '../types/attendance.types';
 
 function mapAttendanceStatus(
   raw: 'pending' | 'attended' | 'absent' | 'cancelled'
@@ -110,20 +100,33 @@ export const attendanceService = {
   },
 
   /**
+   * Sets the attendance status of an enrollment through the mark_attendance RPC
+   * (allowed for the class teacher or a studio admin).
+   */
+  async setAttendanceStatus(enrollmentId: string, status: AttendanceStatus): Promise<void> {
+    const { error } = await supabase.rpc('mark_attendance', {
+      p_enrollment_id: enrollmentId,
+      p_attendance_status: status,
+    });
+
+    if (error) throw new Error(error.message || 'No se pudo marcar la asistencia');
+  },
+
+  /**
    * Marca la asistencia de un alumno (crea o actualiza el registro).
+   *
+   * @deprecated Replaced by `setAttendanceStatus` (mark_attendance RPC). Maps
+   * the legacy 'present' value to 'attended' and delegates. The legacy
+   * 'confirmed' value is no longer accepted: it was never a valid DB value.
+   * Kept as a shim until slice B rewires the hook; will be deleted.
    */
   async markAttendance(
     enrollmentId: string,
     _date: string,
-    status: 'present' | 'absent' | 'confirmed' | 'pending'
+    status: 'present' | 'absent' | 'pending'
   ): Promise<void> {
-    const mappedStatus = status === 'present' ? 'attended' : status;
-    const { error } = await supabase
-      .from('enrollments')
-      .update({ attendance_status: mappedStatus })
-      .eq('id', enrollmentId);
-
-    if (error) throw error;
+    const mappedStatus: AttendanceStatus = status === 'present' ? 'attended' : status;
+    await this.setAttendanceStatus(enrollmentId, mappedStatus);
   },
 
   /**

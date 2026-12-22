@@ -116,3 +116,23 @@ export interface CreateUserPayload {
 export interface AssignStudentPlanResult {
   planChangeAudited: boolean;
 }
+
+/**
+ * Whitelisted fields for the update_member_profile RPC. Deliberately excludes
+ * email (it also lives in auth.users; editing profiles.email alone desyncs
+ * Supabase Auth) and every integrity field (role, plan, studio_id).
+ */
+export interface UpdateMemberProfileFields {
+  full_name?: string;
+  phone?: string;
+  promotion_discount_pct?: number;
+  promotion_expiration_date?: string;
+}
+
+/**
+ * Fields the admin UI may send when editing a member profile through the
+ * legacy direct-update path. `id` is stripped by the service before the
+ * update: the primary key is never client-editable.
+ */
+export type UpdateMemberPayload = Omit<Partial<UserProfile>, 'id'>;
+

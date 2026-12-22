@@ -539,4 +539,258 @@ describe('usersService', () => {
       expect(result).toEqual({ planChangeAudited: false });
     });
   });
+
+  // ────────────────────────────────────────────
+  // inviteMember — create_member_invitation RPC (migration 010)
+  // ────────────────────────────────────────────
+  describe('inviteMember', () => {
+    it('llama al RPC con el email normalizado y el studio activo, y devuelve el id de invitación', async () => {
+      mockRpc.mockResolvedValueOnce({ data: 'inv-001', error: null });
+
+      const result = await usersService.inviteMember({
+        email: '  Nueva@Ejemplo.COM ',
+        role: 'teacher',
+      });
+
+      expect(mockRpc).toHaveBeenCalledWith('create_member_invitation', {
+        p_email: 'nueva@ejemplo.com',
+        p_role: 'teacher',
+        p_studio_id: STUDIO_ID,
+      });
+      expect(result).toBe('inv-001');
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('lanza error en español si no hay studio activo y no llama al RPC', async () => {
+      const { useAuthStore } = await import('../store/useAuthStore');
+      vi.mocked(useAuthStore.getState).mockReturnValueOnce(
+        { current_studio_id: null } as ReturnType<typeof useAuthStore.getState>,
+      );
+
+      await expect(
+        usersService.inviteMember({ email: 'nueva@ejemplo.com', role: 'student' }),
+      ).rejects.toThrow('No hay un estudio activo');
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
+    it('propaga el mensaje real del RPC cuando la invitación es rechazada', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Ese email ya pertenece a un miembro del estudio' },
+      });
+
+      await expect(
+        usersService.inviteMember({ email: 'miembro@ejemplo.com', role: 'student' }),
+      ).rejects.toThrow('Ese email ya pertenece a un miembro del estudio');
+    });
+
+    it('lanza error si el RPC no devuelve un id de invitación', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      await expect(
+        usersService.inviteMember({ email: 'nueva@ejemplo.com', role: 'teacher' }),
+      ).rejects.toThrow('No se pudo crear la invitación');
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // linkSelfAsTeacher — link_self_as_teacher RPC (migration 010)
+  // ────────────────────────────────────────────
+  describe('linkSelfAsTeacher', () => {
+    it('llama al RPC con el studio recibido', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      await usersService.linkSelfAsTeacher(STUDIO_ID);
+
+      expect(mockRpc).toHaveBeenCalledWith('link_self_as_teacher', {
+        p_studio_id: STUDIO_ID,
+      });
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('propaga el mensaje real del RPC cuando el guard rechaza la operación', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Solo un administrador del estudio puede agregarse como profesor' },
+      });
+
+      await expect(usersService.linkSelfAsTeacher(STUDIO_ID)).rejects.toThrow(
+        'Solo un administrador del estudio puede agregarse como profesor',
+      );
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // completeOnboarding — complete_onboarding RPC (migration 010)
+  // ────────────────────────────────────────────
+  describe('completeOnboarding', () => {
+    it('llama al RPC sin parámetros', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      await usersService.completeOnboarding();
+
+      expect(mockRpc).toHaveBeenCalledWith('complete_onboarding');
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('propaga el error del RPC', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Access denied: sesión no válida' },
+      });
+
+      await expect(usersService.completeOnboarding()).rejects.toThrow(
+        'Access denied: sesión no válida',
+      );
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // saveStudentOnboardingDetails — save_student_onboarding_details RPC
+  // ────────────────────────────────────────────
+  describe('saveStudentOnboardingDetails', () => {
+    const PAYLOAD: StudentOnboardingPayload = {
+      document_id: '30111222',
+      birth_date: '1995-04-12',
+      age: 30,
+      address: 'Av. Siempre Viva 742',
+      occupation: 'Docente',
+      emergency_contact_name: 'Ana Pérez',
+      emergency_contact_phone: '+5491100000000',
+      chronic_diseases: 'Ninguna',
+      allergies: 'Ninguna',
+      recent_injuries: 'Esguince 2023',
+      medications: 'Ninguna',
+      medical_certificate_url: 'https://files.test/cert.pdf',
+      medical_certificate_status: 'pending',
+      currently_active: true,
+      training_experience: 'Intermedio',
+      daily_work_activity: 'Sedentaria',
+      main_objectives: ['Flexibilidad', 'Fuerza'],
+      preferred_schedule: 'Mañana',
+      agreed_to_data_protection: true,
+      agreed_to_medical_exoneration: true,
+      agreed_to_facility_rules: true,
+      agreed_to_image_rights: false,
+    };
+
+    it('mapea los 22 campos del payload a los parámetros exactos del RPC', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      await usersService.saveStudentOnboardingDetails(PAYLOAD);
+
+      expect(mockRpc).toHaveBeenCalledWith('save_student_onboarding_details', {
+        p_document_id: '30111222',
+        p_birth_date: '1995-04-12',
+        p_age: 30,
+        p_address: 'Av. Siempre Viva 742',
+        p_occupation: 'Docente',
+        p_emergency_contact_name: 'Ana Pérez',
+        p_emergency_contact_phone: '+5491100000000',
+        p_chronic_diseases: 'Ninguna',
+        p_allergies: 'Ninguna',
+        p_recent_injuries: 'Esguince 2023',
+        p_medications: 'Ninguna',
+        p_medical_certificate_url: 'https://files.test/cert.pdf',
+        p_medical_certificate_status: 'pending',
+        p_currently_active: true,
+        p_training_experience: 'Intermedio',
+        p_daily_work_activity: 'Sedentaria',
+        p_main_objectives: ['Flexibilidad', 'Fuerza'],
+        p_preferred_schedule: 'Mañana',
+        p_agreed_to_data_protection: true,
+        p_agreed_to_medical_exoneration: true,
+        p_agreed_to_facility_rules: true,
+        p_agreed_to_image_rights: false,
+      });
+      // The RPC derives profile_id from auth.uid(): no client profile/studio id is sent.
+      const rpcPayload = mockRpc.mock.calls[0][1] as Record<string, unknown>;
+      expect(Object.keys(rpcPayload)).toHaveLength(22);
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('propaga el mensaje real del RPC cuando falla', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Access denied: user does not belong to any studio' },
+      });
+
+      await expect(usersService.saveStudentOnboardingDetails(PAYLOAD)).rejects.toThrow(
+        'Access denied: user does not belong to any studio',
+      );
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // updateMemberProfile — update_member_profile RPC
+  // ────────────────────────────────────────────
+  describe('updateMemberProfile', () => {
+    it('envía los campos provistos al RPC y nunca incluye el email', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      await usersService.updateMemberProfile('stu-001', {
+        full_name: 'María García',
+        phone: '1155556666',
+        promotion_discount_pct: 15,
+        promotion_expiration_date: '2025-12-31',
+      });
+
+      expect(mockRpc).toHaveBeenCalledWith('update_member_profile', {
+        p_profile_id: 'stu-001',
+        p_full_name: 'María García',
+        p_phone: '1155556666',
+        p_promotion_discount_pct: 15,
+        p_promotion_expiration_date: '2025-12-31',
+      });
+      const rpcPayload = mockRpc.mock.calls[0][1] as Record<string, unknown>;
+      expect(Object.keys(rpcPayload).some((key) => key.includes('email'))).toBe(false);
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('envía null en los campos omitidos (el RPC deja el valor existente intacto)', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      await usersService.updateMemberProfile('tea-001', { full_name: 'Laura Martínez' });
+
+      expect(mockRpc).toHaveBeenCalledWith('update_member_profile', {
+        p_profile_id: 'tea-001',
+        p_full_name: 'Laura Martínez',
+        p_phone: null,
+        p_promotion_discount_pct: null,
+        p_promotion_expiration_date: null,
+      });
+    });
+
+    it('propaga el mensaje real del RPC cuando el guard rechaza la edición', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Solo un administrador del estudio puede editar perfiles de miembros' },
+      });
+
+      await expect(
+        usersService.updateMemberProfile('stu-001', { phone: '1155556666' }),
+      ).rejects.toThrow('Solo un administrador del estudio puede editar perfiles de miembros');
+    });
+
+    it('descarta cualquier email recibido en runtime: nunca viaja al RPC', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      // Simulates a JS caller sneaking an email into the fields object.
+      const fieldsWithEmail = { full_name: 'María García', email: 'hack@test.com' } as {
+        full_name?: string;
+      };
+
+      await usersService.updateMemberProfile('stu-001', fieldsWithEmail);
+
+      const rpcPayload = mockRpc.mock.calls[0][1] as Record<string, unknown>;
+      expect(Object.keys(rpcPayload).some((key) => key.includes('email'))).toBe(false);
+      expect(mockRpc).toHaveBeenCalledWith('update_member_profile', {
+        p_profile_id: 'stu-001',
+        p_full_name: 'María García',
+        p_phone: null,
+        p_promotion_discount_pct: null,
+        p_promotion_expiration_date: null,
+      });
+    });
+  });
 });

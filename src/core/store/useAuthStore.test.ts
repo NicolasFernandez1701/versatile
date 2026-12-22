@@ -161,16 +161,23 @@ describe('useAuthStore', () => {
     expect(state.membership).toBeNull();
   });
 
-  it('debería obtener rol de user_metadata si no hay profile ni membership', () => {
-    const mockUser = {
+  it('no debería resolver el rol desde user_metadata (fuente no confiable)', () => {
+    const mockUser: AppUser = {
       id: '1',
       email: 'test@test.com',
+      app_metadata: {},
       user_metadata: { role: 'teacher' },
-    } as unknown as AppUser;
+      aud: 'authenticated',
+      created_at: '2024-01-01T00:00:00Z',
+    };
 
     useAuthStore.getState().setUser(mockUser);
 
-    expect(useAuthStore.getState().role).toBe('teacher');
+    const state = useAuthStore.getState();
+    // Role comes only from membership/profile; client-controlled metadata is ignored.
+    expect(state.role).toBeNull();
+    expect(state.activeRole).toBeNull();
+    expect(state.current_studio_id).toBeNull();
   });
 
   it('setRole debería actualizar el rol', () => {

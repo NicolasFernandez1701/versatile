@@ -15,6 +15,19 @@ export const enrollmentsService = {
     return data as EnrollmentEntity[];
   },
 
+  /**
+   * Self-enrolls the calling student in a class through the RPC. The RPC
+   * enforces self/tenant scope, derives studio_id from the class, forces
+   * attendance_status='pending' and plan_id NULL, and prevents duplicates.
+   * Capacity and per-activity quota checks remain app-enforced (documented in
+   * migration §self_enroll).
+   */
+  async selfEnroll(classId: string): Promise<void> {
+    const { error } = await supabase.rpc('self_enroll', { p_class_id: classId });
+
+    if (error) throw new Error(error.message || 'No se pudo inscribir en la clase');
+  },
+
   async enrollStudent(studentId: string, classId: string, reservationDate: string): Promise<void> {
     // 0. Validar período de gracia: días 1-10 permiten inscripción sin pago del mes actual
     const today = new Date();
