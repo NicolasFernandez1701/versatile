@@ -96,7 +96,7 @@ Blocks the "fábrica de verticales" refactor (must land first).
 
 | Task | Commit | Notes |
 |------|--------|-------|
-| T1   | (this branch) | migration 010 + schema.sql mirror written; 3 review rounds; independent verify APPROVED after FIX-FIRST round; pending: owner applies SQL in Supabase |
+| T1   | `6b09ef6` `23c695b` `d451422` | applied by owner in Supabase (incl. drift self-heal for student_details/plan_changes studio_id + restored tenant-SELECT drops); 6 negative checks PASSED live via student impersonation |
 
 ## Verification
 
