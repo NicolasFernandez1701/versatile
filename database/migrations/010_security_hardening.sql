@@ -118,6 +118,50 @@ CREATE POLICY studio_invitations_admin_delete ON public.studio_invitations
 -- SECURITY DEFINER trigger and the create_member_invitation RPC.
 
 -- ==========================================
+-- SECTION 1b — Schema drift self-heal (live-DB column backfill)
+-- ==========================================
+-- Two tables referenced by the policies below lack studio_id in some live
+-- databases:
+--   * student_details: created before the repo existed; no migration ever
+--     added the column (migration 001 only added RLS via JOIN).
+--   * plan_changes: created by migration 003 WITHOUT the column; the repo's
+--     schema.sql mirror did declare it, so this backfills production to the
+--     declared shape.
+-- Run before any policy references these columns. Idempotent: ADD COLUMN IF
+-- NOT EXISTS + guarded UPDATEs.
+
+ALTER TABLE public.student_details
+    ADD COLUMN IF NOT EXISTS studio_id UUID REFERENCES public.studios(id);
+
+-- Backfill: the member's studio (any membership row of the profile owner).
+UPDATE public.student_details sd
+   SET studio_id = sm.studio_id
+  FROM public.studio_members sm
+ WHERE sm.user_id = sd.profile_id
+   AND sd.studio_id IS NULL;
+
+ALTER TABLE public.plan_changes
+    ADD COLUMN IF NOT EXISTS studio_id UUID REFERENCES public.studios(id);
+
+-- Backfill: the target plan's studio is the authoritative tenant for a plan
+-- change; fall back to the subject profile's membership.
+UPDATE public.plan_changes pc
+   SET studio_id = pl.studio_id
+  FROM public.plans pl
+ WHERE pl.id = pc.new_plan_id
+   AND pc.studio_id IS NULL;
+
+UPDATE public.plan_changes pc
+   SET studio_id = sm.studio_id
+  FROM public.studio_members sm
+ WHERE sm.user_id = pc.profile_id
+   AND pc.studio_id IS NULL;
+
+-- NOTE: schema.sql declares student_details.studio_id as NOT NULL for fresh
+-- installs. On live DBs we leave the column nullable (no SET NOT NULL here) so
+-- orphan rows whose profile lost its membership never abort this migration.
+
+-- ==========================================
 -- SECTION 2 — handle_new_user: invitation-only signup
 -- ==========================================
 -- role and studio_id are resolved ONLY from a pending invitation matching the
