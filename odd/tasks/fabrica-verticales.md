@@ -27,15 +27,15 @@ Espejo Engram: `odd/fabrica-verticales/tasks`. Regla de oro por slice:
   - [x] **S3 Users** → `platform/users/` (400402a)
   - [x] **S4 Notificaciones** → `platform/notifications/` (f8799b6; cero edges
         a core; mock muerto de NotificationPanel.test retargeteado)
-  - [ ] **S5 Theme + UI base** (`useThemeStore`, `ToastContainer`, `DataTable`,
+  - [x] **S5 Theme + UI base** (6dee29f; UI base a platform/ui, theme a platform/theme; app-specific UI queda en src/ui; OverflowMenu quedó en pages — pendiente su move) (`useThemeStore`, `ToastContainer`, `DataTable`,
         `OverflowMenu`, `AlertProvider`, `useAlert`) — decidir con el plan si
         platform/ui puede importar react (los componentes son .tsx) o el gate
         del ESLint los excluye
   - [x] **S6 Utils** → `platform/utils/` (dde26ff; tests siguen a la impl;
         quotaTracker repointeado a platform/db)
-  - [ ] **S7 Contratos** `core/types/*` → `platform/contracts/` (cierra los
+  - [x] **S7 Contratos** (a9c941d; 8 tipos + onboarding.types extraído; ledger platform→core en CERO) `core/types/*` → `platform/contracts/` (cierra los
         edges type-only: plans.types, useDateInput, usePasswordStep)
-  - Gate de la fase: ESLint `no-restricted-imports/globals` sobre `src/platform/**`
+  - Gate de la fase: [x] ESLint purity rule activa (d59a1dd; caza su primera violación en el día: InputChangeEvent estructural en vez de ChangeEvent de react) · [ ] suite de tests RLS por tabla (matriz admin/teacher/student de la 010) — diseño pendiente: corren contra la DB real (integration, read-only) o se simulan
     (sin react/react-router/window/document/localStorage) + suite de tests RLS
     por tabla con la matriz admin/teacher/student de la 010.
   - Ledger F3 (edges abiertos): users.types → plans.types / useDateInput /
