@@ -27,7 +27,7 @@ Fuente única de deuda técnica y mejoras pendientes. Espejo Engram: `versatile/
 |---|------|--------|
 | 5 | Preseleccionar alumno en Finanzas desde el modal de Students (`?studentId=` + que `RecordPaymentModal` lo abra) | obs 584 §3.1 |
 | 6 | Ofrecer el plan actual aunque esté inactivo en el selector de Students | obs 584 §3.2 |
-| 7 | Backup `pg_dump` (dato fake hoy; correrlo antes de cada migración sobre la DB) | obs 630 |
+| 7 | Backup `pg_dump` — **anclado al primer cliente real** (decisión owner 2026-12-22: hoy el dato es fake, se corre `pg_dump` el día que se cargue el primer studio/producto real, antes de tocar nada) | obs 630 |
 | 8 | `password123` como credencial default (decisión de producto; mitigada por onboarding forzado) | obs 589 |
 
 ## Se resuelven dentro del refactor (no antes)
