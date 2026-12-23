@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { ToastContainer } from './ToastContainer';
-import { useNotificationStore } from '@/core/store/useNotificationStore';
-import type { NotificationEntity } from '@/core/types/notifications.types';
+import { useNotificationStore } from '../notifications/useNotificationStore';
+import type { NotificationEntity } from '../notifications/notifications.types';
 
 const USER_ID = 'user-001';
 
