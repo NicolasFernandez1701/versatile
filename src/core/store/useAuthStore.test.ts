@@ -4,7 +4,7 @@ import { useAuthStore } from '../../platform/auth/useAuthStore';
 
 const mockReset = vi.hoisted(() => vi.fn());
 
-vi.mock('./useUsersStore', () => ({
+vi.mock('../../platform/users/useUsersStore', () => ({
   useUsersStore: {
     getState: () => ({ reset: mockReset }),
   },

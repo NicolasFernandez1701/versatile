@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useUsersStore } from './useUsersStore';
+import { useUsersStore } from '../../platform/users/useUsersStore';
 
 const { mockGetStudents, mockGetTeachers, mockDeleteUser } = vi.hoisted(() => ({
   mockGetStudents: vi.fn(),
@@ -7,7 +7,7 @@ const { mockGetStudents, mockGetTeachers, mockDeleteUser } = vi.hoisted(() => ({
   mockDeleteUser: vi.fn(),
 }));
 
-vi.mock('../services/users.service', () => ({
+vi.mock('../../platform/users/users.service', () => ({
   usersService: {
     getStudents: mockGetStudents,
     getTeachers: mockGetTeachers,
@@ -15,7 +15,7 @@ vi.mock('../services/users.service', () => ({
   },
 }));
 
-vi.mock('./useAuthStore', () => ({
+vi.mock('../../platform/auth/useAuthStore', () => ({
   useAuthStore: {
     getState: vi.fn(() => ({ current_studio_id: 'studio-001' })),
   },

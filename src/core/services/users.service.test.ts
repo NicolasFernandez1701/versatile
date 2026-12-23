@@ -59,7 +59,7 @@ const { mockUpdateUser, mockSupabaseAuth } = vi.hoisted(() => {
   return { mockUpdateUser, mockSupabaseAuth };
 });
 
-vi.mock('./supabase', () => ({
+vi.mock('../../platform/db/supabase', () => ({
   supabase: {
     from: mockFrom,
     rpc: mockRpc,
@@ -67,7 +67,7 @@ vi.mock('./supabase', () => ({
   },
 }));
 
-vi.mock('../store/useAuthStore', () => ({
+vi.mock('../../platform/auth/useAuthStore', () => ({
   useAuthStore: {
     getState: vi.fn(() => ({ current_studio_id: STUDIO_ID, user: { id: 'admin-001' } })),
   },

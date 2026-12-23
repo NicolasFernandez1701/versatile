@@ -75,7 +75,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 // Auto-reset role-dependent stores whenever the active role changes.
 // Dynamic import avoids a circular dependency: useUsersStore already imports useAuthStore.
 let previousActiveRole = useAuthStore.getState().activeRole;
-import('../../core/store/useUsersStore').then(({ useUsersStore }) => {
+import('../users/useUsersStore').then(({ useUsersStore }) => {
   useAuthStore.subscribe((state) => {
     const currentActiveRole = state.activeRole;
     if (currentActiveRole !== previousActiveRole) {
