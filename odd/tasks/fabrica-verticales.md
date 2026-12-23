@@ -22,17 +22,26 @@ Espejo Engram: `odd/fabrica-verticales/tasks`. Regla de oro por slice:
 - [ ] **F3 Extracción de platform** (7 slices, las estimaciones del plan quedaron
       cortas: hoy son 35.6k LOC, 69 llamadas supabase.from() sobre 11 tablas):
   - [x] **S1 DB** `supabase.ts` → `platform/db/` (9dccbaf)
-  - [ ] **S2 Auth** `auth.service` + `auth.types` + `useAuthStore` → `platform/auth/`
-        (incluir RegisterPage/ResetPage/invitation flows como superficie de auth)
-  - [ ] **S3 Users** `users.service` + `users.types` + `useUsersStore` → `platform/users/`
-  - [ ] **S4 Notificaciones** `notifications.service` + `push.service` + store
+  - [x] **S2 Auth** → `platform/auth/` (1f272d3; edge useAuthStore→users
+        resuelto en S3)
+  - [x] **S3 Users** → `platform/users/` (400402a)
+  - [x] **S4 Notificaciones** → `platform/notifications/` (f8799b6; cero edges
+        a core; mock muerto de NotificationPanel.test retargeteado)
   - [ ] **S5 Theme + UI base** (`useThemeStore`, `ToastContainer`, `DataTable`,
-        `OverflowMenu`, `AlertProvider`, `useAlert`)
-  - [ ] **S6 Utils** `core/utils/*` → `platform/utils/`
-  - [ ] **S7 Contratos** `core/types/*` → `platform/contracts/`
+        `OverflowMenu`, `AlertProvider`, `useAlert`) — decidir con el plan si
+        platform/ui puede importar react (los componentes son .tsx) o el gate
+        del ESLint los excluye
+  - [x] **S6 Utils** → `platform/utils/` (dde26ff; tests siguen a la impl;
+        quotaTracker repointeado a platform/db)
+  - [ ] **S7 Contratos** `core/types/*` → `platform/contracts/` (cierra los
+        edges type-only: plans.types, useDateInput, usePasswordStep)
   - Gate de la fase: ESLint `no-restricted-imports/globals` sobre `src/platform/**`
     (sin react/react-router/window/document/localStorage) + suite de tests RLS
     por tabla con la matriz admin/teacher/student de la 010.
+  - Ledger F3 (edges abiertos): users.types → plans.types / useDateInput /
+    usePasswordStep (type-only); utils/quotaTracker → plans.types (type-only);
+    mocks de tests en paths shim (dashboard.service, enrollments.service,
+    ClassForm) para retargetear cuando se quiten los shims.
 - [ ] **F4 Capacidades** (scheduling, subscriptions, checkin, billing, reporting,
       calendar) — API pública sin vocabulario de "clase/alumno/estudio".
 - [ ] **F5 Mobile real** (transversal a F4): breakpoints 480/768/1200, DataTable
@@ -57,3 +66,7 @@ Espejo Engram: `odd/fabrica-verticales/tasks`. Regla de oro por slice:
 |---|---|---|
 | F0 baseline | `e9e4439` + tag `v1.0` | suite 869/869 |
 | F3 S1 | `9dccbaf` (en dev) | 869/869 · tsc · lint · GGA PASSED |
+| F3 S2 | `1f272d3` | 869/869 · tsc · lint · GGA PASSED |
+| F3 S3 | `400402a` | 869/869 · tsc · lint · GGA PASSED |
+| F3 S4 | `f8799b6` | 869/869 · tsc · lint · GGA PASSED |
+| F3 S6 | `dde26ff` | 869/869 · tsc · lint · GGA PASSED (cache) |
