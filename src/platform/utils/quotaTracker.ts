@@ -1,5 +1,9 @@
 import { supabase } from '../db/supabase';
-import type { PlanWithActivities, QuotaMap } from '../../core/types/plans.types';
+import type {
+  EnrollmentConsumedRow,
+  PlanWithActivities,
+  QuotaMap
+} from '../contracts/plans.types';
 
 function toISODateLocal(date: Date): string {
   const year = date.getFullYear();
@@ -31,7 +35,7 @@ export function calculateQuotaPerActivity(
 }
 
 export function countConsumedByActivity(
-  rows: Array<{ classes?: { activity_name?: string } | null }>
+  rows: EnrollmentConsumedRow[]
 ): Record<string, number> {
   const consumed: Record<string, number> = {};
 
@@ -86,7 +90,7 @@ export async function getRemainingQuota(
 
   if (error) throw error;
 
-  const consumed = countConsumedByActivity((data ?? []) as Array<{ classes?: { activity_name?: string } | null }>);
+  const consumed = countConsumedByActivity((data ?? []) as EnrollmentConsumedRow[]);
   const prorated = calculateQuotaPerActivity(plan, daysRemaining, daysInMonth);
 
   return reconcileQuota(prorated, consumed);

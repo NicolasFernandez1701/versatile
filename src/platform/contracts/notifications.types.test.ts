@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   NOTIFICATION_TYPES,
   isValidPushPayload,
-} from './notifications.types';
+} from '../notifications/notifications.types';
 
 describe('notifications.types', () => {
   describe('NOTIFICATION_TYPES', () => {

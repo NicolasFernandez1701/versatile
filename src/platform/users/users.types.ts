@@ -1,6 +1,6 @@
-import type { UseDateInputResult } from '@/core/hooks/onboarding/useDateInput';
-import type { UsePasswordStepResult } from '@/core/hooks/onboarding/usePasswordStep';
-import type { PlanEntity } from '../../core/types/plans.types';
+import type { UseDateInputResult } from '@/platform/contracts/onboarding.types';
+import type { UsePasswordStepResult } from '@/platform/contracts/onboarding.types';
+import type { PlanEntity } from '../contracts/plans.types';
 import type { AppUser } from '../auth/auth.types';
 
 export interface UserProfile {

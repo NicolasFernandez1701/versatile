@@ -4,7 +4,7 @@ import {
   getRemainingQuota,
   countConsumedByActivity,
 } from './quotaTracker';
-import type { PlanWithActivities } from '../../core/types/plans.types';
+import type { PlanWithActivities } from '../contracts/plans.types';
 
 const { mockFrom } = vi.hoisted(() => ({ mockFrom: vi.fn() }));
 

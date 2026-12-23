@@ -2,20 +2,9 @@ import { useState, useCallback } from 'react';
 import { usersService } from '@/core/services';
 import { useAlert } from '@/ui/useAlert';
 import { getErrorMessage } from '@/core/utils/errorMessage';
+import type { UsePasswordStepResult } from '@/platform/contracts/onboarding.types';
 
-export interface UsePasswordStepResult {
-  newPassword: string;
-  setNewPassword: (value: string) => void;
-  confirmPassword: string;
-  setConfirmPassword: (value: string) => void;
-  showNewPassword: boolean;
-  toggleShowNewPassword: () => void;
-  showConfirmPassword: boolean;
-  toggleShowConfirmPassword: () => void;
-  isSubmitting: boolean;
-  validate: () => string | null;
-  submitPassword: () => Promise<boolean>;
-}
+export type { UsePasswordStepResult } from '@/platform/contracts/onboarding.types';
 
 export function usePasswordStep(): UsePasswordStepResult {
   const { showError } = useAlert();

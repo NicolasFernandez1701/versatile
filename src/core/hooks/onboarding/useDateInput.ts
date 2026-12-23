@@ -1,11 +1,7 @@
 import { useState, useCallback } from 'react';
+import type { UseDateInputResult } from '@/platform/contracts/onboarding.types';
 
-export interface UseDateInputResult {
-  value: string;
-  setValue: (value: string) => void;
-  age: string;
-  handleChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-}
+export type { UseDateInputResult } from '@/platform/contracts/onboarding.types';
 
 function calculateAge(dateString: string): number {
   const [dd, mm, yyyy] = dateString.split('/');
