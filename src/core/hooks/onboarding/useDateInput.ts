@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import type { UseDateInputResult } from '@/platform/contracts/onboarding.types';
+import type { InputChangeEvent, UseDateInputResult } from '@/platform/contracts/onboarding.types';
 
 export type { UseDateInputResult } from '@/platform/contracts/onboarding.types';
 
@@ -31,7 +31,7 @@ function maskDate(input: string): string {
 export function useDateInput(): UseDateInputResult {
   const [value, setValue] = useState('');
 
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = useCallback((e: InputChangeEvent) => {
     const masked = maskDate(e.target.value);
     setValue(masked);
   }, []);
