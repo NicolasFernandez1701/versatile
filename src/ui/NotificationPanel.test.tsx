@@ -9,7 +9,7 @@ import type { AppUser } from '@/core/types/auth.types';
 
 const USER_ID = 'user-001';
 
-vi.mock('@/core/services/notifications.service', () => ({
+vi.mock('@/platform/notifications/notifications.service', () => ({
   notificationsService: {
     getNotifications: vi.fn(),
     getUnreadCount: vi.fn(),

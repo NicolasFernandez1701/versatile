@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useNotificationStore } from './useNotificationStore';
-import type { NotificationEntity } from '../types/notifications.types';
+import { useNotificationStore } from '../../platform/notifications/useNotificationStore';
+import type { NotificationEntity } from '../../platform/notifications/notifications.types';
 
 const USER_ID = 'user-001';
 
@@ -50,7 +50,7 @@ const {
   mockMarkAllAsRead: vi.fn(),
 }));
 
-vi.mock('../services/notifications.service', () => ({
+vi.mock('../../platform/notifications/notifications.service', () => ({
   notificationsService: {
     getNotifications: mockGetNotifications,
     getUnreadCount: mockGetUnreadCount,
@@ -72,7 +72,7 @@ const { mockChannel: mockChannelFactory } = vi.hoisted(() => ({
   mockChannel: vi.fn(() => mockChannel),
 }));
 
-vi.mock('../services/supabase', () => ({
+vi.mock('../../platform/db/supabase', () => ({
   supabase: {
     channel: mockChannelFactory,
   },

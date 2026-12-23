@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { notificationsService } from './notifications.service';
-import type { NotificationEntity } from '../types/notifications.types';
+import { notificationsService } from '../../platform/notifications/notifications.service';
+import type { NotificationEntity } from '../../platform/notifications/notifications.types';
 
 const USER_ID = 'user-001';
 
@@ -31,7 +31,7 @@ const { mockFrom } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
 }));
 
-vi.mock('./supabase', () => ({
+vi.mock('../../platform/db/supabase', () => ({
   supabase: { from: mockFrom },
 }));
 
