@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { AppUser, StudioMembership } from '../types/auth.types';
-import { useAuthStore } from './useAuthStore';
+import type { AppUser, StudioMembership } from '../../platform/auth/auth.types';
+import { useAuthStore } from '../../platform/auth/useAuthStore';
 
 const mockReset = vi.hoisted(() => vi.fn());
 

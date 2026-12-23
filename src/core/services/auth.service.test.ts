@@ -22,7 +22,7 @@ const { mockFrom, mockAuth } = vi.hoisted(() => {
   return { mockFrom, mockAuth };
 });
 
-vi.mock('./supabase', () => ({
+vi.mock('../../platform/db/supabase', () => ({
   supabase: {
     from: mockFrom,
     auth: mockAuth,
