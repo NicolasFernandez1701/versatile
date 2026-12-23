@@ -4,11 +4,11 @@ import {
   getRemainingQuota,
   countConsumedByActivity,
 } from './quotaTracker';
-import type { PlanWithActivities } from '../types/plans.types';
+import type { PlanWithActivities } from '../../core/types/plans.types';
 
 const { mockFrom } = vi.hoisted(() => ({ mockFrom: vi.fn() }));
 
-vi.mock('../services/supabase', () => ({
+vi.mock('../db/supabase', () => ({
   supabase: { from: mockFrom },
 }));
 
