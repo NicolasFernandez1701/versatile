@@ -94,6 +94,31 @@ describe('InvitationsPage', () => {
     expect(mockGetPendingInvitations).toHaveBeenCalledTimes(2);
   });
 
+  it('reporta éxito aunque el refetch posterior falle (la revocación ya ocurrió)', async () => {
+    mockGetPendingInvitations
+      .mockResolvedValueOnce([INVITATION])
+      .mockRejectedValueOnce(new Error('red caída'));
+
+    renderPage();
+
+    await screen.findByText('nuevo@ejemplo.com');
+    fireEvent.click(screen.getByTitle('Revocar invitación'));
+    fireEvent.click(screen.getByRole('button', { name: 'Revocar' }));
+
+    await waitFor(() => expect(mockShowSuccess).toHaveBeenCalledWith('Invitación revocada.'));
+    expect(mockShowError).not.toHaveBeenCalled();
+  });
+
+  it('muestra Vencida para una invitación con expires_at pasado', async () => {
+    mockGetPendingInvitations.mockResolvedValue([
+      { ...INVITATION, expires_at: '2020-01-01T00:00:00Z' },
+    ]);
+
+    renderPage();
+
+    expect(await screen.findByText('Vencida')).toBeInTheDocument();
+  });
+
   it('muestra el error si la revocación falla', async () => {
     mockRevokeInvitation.mockRejectedValue(
       new Error('No se revocó ninguna invitación (permisos insuficientes o ya no existe)'),

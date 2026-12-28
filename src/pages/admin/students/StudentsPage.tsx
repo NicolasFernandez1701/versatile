@@ -14,7 +14,7 @@ import { Loader } from '@/ui';
 export function StudentsPage() {
   const navigate = useNavigate();
   const { students, loading, fetchStudents } = useUsersStore();
-  const deleteStudent = useUsersStore((state) => state.deleteUser);
+  const deleteUser = useUsersStore((state) => state.deleteUser);
   const { showError, showSuccess } = useAlert();
   const { getStatus } = useStudentStatus();
   const [searchTerm, setSearchTerm] = useState('');
@@ -27,7 +27,7 @@ export function StudentsPage() {
     if (!deletingId || isDeleting) return;
     setIsDeleting(true);
     try {
-      await deleteStudent(deletingId, 'student');
+      await deleteUser(deletingId, 'student');
       showSuccess('Alumno desvinculado del estudio.');
     } catch (err: unknown) {
       showError(getErrorMessage(err, 'Error al desvincular alumno'));

@@ -17,12 +17,13 @@ export interface InvitationEntity {
   consumed_at: string | null;
 }
 
-/** Public surface of the admin invitations hook. */
+/** Public surface of the admin invitations hook. Fetching is automatic
+ * (useAsyncResource); revocation refetches internally, so no manual refetch
+ * is exposed. */
 export interface UseInvitationsResult {
   invitations: InvitationEntity[];
   loading: boolean;
   error: Error | null;
-  fetchInvitations: () => Promise<void>;
   revokeInvitation: (id: string) => Promise<void>;
   isRevoking: boolean;
 }

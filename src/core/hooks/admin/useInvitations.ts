@@ -16,26 +16,27 @@ export function useInvitations(): UseInvitationsResult {
     [],
   );
 
-  const fetchInvitations = resource.refetch;
+  // refetch is a stable useCallback([]) identity; depending on the whole
+  // resource object would recreate this callback every render.
+  const refetchInvitations = resource.refetch;
 
   const revokeInvitation = useCallback(
     async (id: string) => {
       setIsRevoking(true);
       try {
         await invitationsService.revokeInvitation(id);
-        await fetchInvitations();
+        await refetchInvitations();
       } finally {
         setIsRevoking(false);
       }
     },
-    [fetchInvitations],
+    [refetchInvitations],
   );
 
   return {
     invitations: resource.data ?? [],
     loading: resource.loading,
     error: resource.error,
-    fetchInvitations,
     revokeInvitation,
     isRevoking,
   };
