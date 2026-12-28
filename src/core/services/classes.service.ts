@@ -78,8 +78,13 @@ export const classesService = {
   },
 
   async cancelEnrollment(enrollmentId: string): Promise<void> {
-    const { error } = await supabase.from('enrollments').delete().eq('id', enrollmentId);
+    const { data, error } = await supabase.from('enrollments').delete().eq('id', enrollmentId).select('id');
     if (error) throw error;
+
+    // RLS blocks are silent; never report success when nothing was deleted.
+    if (!data || data.length === 0) {
+      throw new Error('No se canceló ninguna inscripción (permisos insuficientes o ya no existe)');
+    }
   },
 
   async getTeachers(): Promise<Profile[]> {

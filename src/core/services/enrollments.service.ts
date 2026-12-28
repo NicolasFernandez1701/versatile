@@ -98,7 +98,7 @@ export const enrollmentsService = {
     const studioId = useAuthStore.getState().current_studio_id;
     if (!studioId) throw new Error('No active studio');
 
-    const { error } = await supabase
+    const { data: inserted, error } = await supabase
       .from('enrollments')
       .insert({
         student_id: studentId,
@@ -106,17 +106,28 @@ export const enrollmentsService = {
         reservation_date: reservationDate,
         studio_id: studioId,
         plan_id: profile.plan_id,
-      });
+      })
+      .select('id');
 
     if (error) {
       if (error.code === '23505')
         throw new Error('El alumno ya está inscripto en esta clase para ese día.');
       throw error;
     }
+
+    // RLS blocks are silent; never report success when nothing was inserted.
+    if (!inserted || inserted.length === 0) {
+      throw new Error('No se inscribió al alumno (permisos insuficientes o la inscripción ya no existe)');
+    }
   },
 
   async unenrollStudent(id: string): Promise<void> {
-    const { error } = await supabase.from('enrollments').delete().eq('id', id);
+    const { data, error } = await supabase.from('enrollments').delete().eq('id', id).select('id');
     if (error) throw error;
+
+    // RLS blocks are silent; never report success when nothing was deleted.
+    if (!data || data.length === 0) {
+      throw new Error('No se canceló ninguna inscripción (permisos insuficientes o ya no existe)');
+    }
   }
 };

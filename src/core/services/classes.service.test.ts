@@ -236,7 +236,9 @@ describe('classesService', () => {
     it('debería cancelar una inscripción', async () => {
       mockFrom.mockReturnValue({
         delete: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
+          eq: vi.fn(() => ({
+            select: vi.fn().mockResolvedValue({ data: [{ id: 'enr-001' }], error: null }),
+          })),
         })),
       });
 
@@ -248,11 +250,27 @@ describe('classesService', () => {
     it('debería lanzar error si falla', async () => {
       mockFrom.mockReturnValue({
         delete: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: new Error('Error al cancelar') }),
+          eq: vi.fn(() => ({
+            select: vi.fn().mockResolvedValue({ data: null, error: new Error('Error al cancelar') }),
+          })),
         })),
       });
 
       await expect(classesService.cancelEnrollment('enr-999')).rejects.toThrow('Error al cancelar');
+    });
+
+    it('debería lanzar error cuando la RLS filtra el delete (0 filas afectadas)', async () => {
+      mockFrom.mockReturnValue({
+        delete: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            select: vi.fn().mockResolvedValue({ data: [], error: null }),
+          })),
+        })),
+      });
+
+      await expect(classesService.cancelEnrollment('enr-999')).rejects.toThrow(
+        'No se canceló ninguna inscripción (permisos insuficientes o ya no existe)'
+      );
     });
   });
 

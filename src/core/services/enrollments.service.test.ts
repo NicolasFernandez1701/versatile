@@ -191,8 +191,10 @@ describe('enrollmentsService', () => {
           })),
         })),
       });
-      // Paso 5: Insertar enrollment
-      const insertMock = vi.fn().mockResolvedValue({ error: null });
+      // Paso 5: Insertar enrollment (con select('id') para verificación fail-loud)
+      const insertMock = vi.fn(() => ({
+        select: vi.fn().mockResolvedValue({ data: [{ id: 'enr-new' }], error: null }),
+      }));
       mockFrom.mockReturnValueOnce({ insert: insertMock });
       return insertMock;
     }
@@ -349,11 +351,24 @@ describe('enrollmentsService', () => {
       });
       // Insert con error code 23505
       mockFrom.mockReturnValueOnce({
-        insert: vi.fn().mockResolvedValue({ error: { code: '23505', message: 'duplicate key value' } }),
+        insert: vi.fn(() => ({
+          select: vi.fn().mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value' } }),
+        })),
       });
 
       await expect(enrollmentsService.enrollStudent(studentId, classId, reservationDate)).rejects.toThrow(
         'El alumno ya está inscripto en esta clase para ese día.'
+      );
+    });
+
+    it('debería lanzar error cuando la RLS bloquea el insert (0 filas afectadas)', async () => {
+      const insertMock = setupSuccessfulEnrollment(1);
+      insertMock.mockImplementation(() => ({
+        select: vi.fn().mockResolvedValue({ data: [], error: null }),
+      }));
+
+      await expect(enrollmentsService.enrollStudent(studentId, classId, reservationDate)).rejects.toThrow(
+        'No se inscribió al alumno (permisos insuficientes o la inscripción ya no existe)'
       );
     });
 
@@ -387,7 +402,9 @@ describe('enrollmentsService', () => {
         })),
       });
       mockFrom.mockReturnValueOnce({
-        insert: vi.fn().mockResolvedValue({ error: new Error('Error de red') }),
+        insert: vi.fn(() => ({
+          select: vi.fn().mockResolvedValue({ data: null, error: new Error('Error de red') }),
+        })),
       });
 
       await expect(enrollmentsService.enrollStudent(studentId, classId, reservationDate)).rejects.toThrow('Error de red');
@@ -441,7 +458,9 @@ describe('enrollmentsService', () => {
         })),
       });
       mockFrom.mockReturnValueOnce({
-        insert: vi.fn().mockResolvedValue({ error: null }),
+        insert: vi.fn(() => ({
+          select: vi.fn().mockResolvedValue({ data: [{ id: 'enr-new' }], error: null }),
+        })),
       });
     }
 
@@ -520,7 +539,9 @@ describe('enrollmentsService', () => {
     it('debería eliminar una inscripción', async () => {
       mockFrom.mockReturnValue({
         delete: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
+          eq: vi.fn(() => ({
+            select: vi.fn().mockResolvedValue({ data: [{ id: 'enr-001' }], error: null }),
+          })),
         })),
       });
 
@@ -532,11 +553,27 @@ describe('enrollmentsService', () => {
     it('debería lanzar error si falla', async () => {
       mockFrom.mockReturnValue({
         delete: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: new Error('Error al eliminar inscripción') }),
+          eq: vi.fn(() => ({
+            select: vi.fn().mockResolvedValue({ data: null, error: new Error('Error al eliminar inscripción') }),
+          })),
         })),
       });
 
       await expect(enrollmentsService.unenrollStudent('enr-999')).rejects.toThrow('Error al eliminar inscripción');
+    });
+
+    it('debería lanzar error cuando la RLS filtra el delete (0 filas afectadas)', async () => {
+      mockFrom.mockReturnValue({
+        delete: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            select: vi.fn().mockResolvedValue({ data: [], error: null }),
+          })),
+        })),
+      });
+
+      await expect(enrollmentsService.unenrollStudent('enr-999')).rejects.toThrow(
+        'No se canceló ninguna inscripción (permisos insuficientes o ya no existe)'
+      );
     });
   });
 });
