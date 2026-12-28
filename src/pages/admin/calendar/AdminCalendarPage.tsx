@@ -19,7 +19,12 @@ function toReservationDate(day: Date): string {
 }
 
 export function AdminCalendarPage() {
-  const { current_studio_id } = useAuthStore();
+  const { current_studio_id, role } = useAuthStore();
+
+  // The grid is shared by admin, teacher and student routes, but enrollment
+  // management (opening the enrolled-students modal and removing students) is
+  // admin-only: RLS rejects every other role and the services now fail loud.
+  const isAdmin = role === 'admin';
 
   // All data access lives in the hook; the page keeps UI state only.
   const {
@@ -203,7 +208,7 @@ export function AdminCalendarPage() {
                     <div
                       key={c.id}
                       className="schedule-class-row"
-                      onClick={() => openStudentsModal(c, toReservationDate(date))}
+                      onClick={isAdmin ? () => openStudentsModal(c, toReservationDate(date)) : undefined}
                     >
                       <div className="schedule-class-info">
                         <strong className="schedule-class-name">{c.activity_name}</strong>
@@ -228,21 +233,23 @@ export function AdminCalendarPage() {
         )}
       </div>
 
-      <EnrolledStudentsModal
-        title={viewingStudentsClass?.activity_name || 'Clase'}
-        isOpen={!!viewingStudentsClass}
-        onClose={closeStudentsModal}
-        students={students}
-        isLoading={loadingStudents}
-        onStudentRemoved={() => {
-          if (viewingStudentsClass) {
-            openStudentsModal(viewingStudentsClass, toReservationDate(date));
-            // Silent, as the previous local fetch was: removing a student must
-            // not flash the agenda loader.
-            refetch({ silent: true });
-          }
-        }}
-      />
+      {isAdmin && (
+        <EnrolledStudentsModal
+          title={viewingStudentsClass?.activity_name || 'Clase'}
+          isOpen={!!viewingStudentsClass}
+          onClose={closeStudentsModal}
+          students={students}
+          isLoading={loadingStudents}
+          onStudentRemoved={() => {
+            if (viewingStudentsClass) {
+              openStudentsModal(viewingStudentsClass, toReservationDate(date));
+              // Silent, as the previous local fetch was: removing a student must
+              // not flash the agenda loader.
+              refetch({ silent: true });
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

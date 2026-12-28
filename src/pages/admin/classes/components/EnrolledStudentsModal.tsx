@@ -10,7 +10,8 @@ export function EnrolledStudentsModal({
   onClose,
   students,
   isLoading,
-  onStudentRemoved
+  onStudentRemoved,
+  canRemove = true
 }: EnrolledStudentsModalProps) {
   const {
     removingId,
@@ -93,14 +94,16 @@ export function EnrolledStudentsModal({
                     </div>
                   </div>
 
-                  <button
-                    className="icon-btn text-danger"
-                    onClick={() => requestRemove(enroll.id)}
-                    disabled={removingId === enroll.id}
-                    title="Dar de baja de esta clase"
-                  >
-                    {removingId === enroll.id ? <Loader size="small" /> : <Trash2 size={18} />}
-                  </button>
+                  {canRemove && (
+                    <button
+                      className="icon-btn text-danger"
+                      onClick={() => requestRemove(enroll.id)}
+                      disabled={removingId === enroll.id}
+                      title="Dar de baja de esta clase"
+                    >
+                      {removingId === enroll.id ? <Loader size="small" /> : <Trash2 size={18} />}
+                    </button>
+                  )}
                 </div>
               );
             })

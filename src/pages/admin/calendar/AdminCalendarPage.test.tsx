@@ -43,8 +43,12 @@ vi.mock('@/ui/useAlert', () => ({
   useAlert: () => ({ showAlert: vi.fn(), showError: vi.fn(), showSuccess: vi.fn() }),
 }));
 
+// The active role is controllable per test: the shared grid is mounted for
+// admin, teacher and student, and enrollment management is admin-only.
+const mockAuthState = vi.hoisted(() => ({ role: 'admin' as string | null }));
+
 vi.mock('@/core/store/useAuthStore', () => ({
-  useAuthStore: () => ({ current_studio_id: 'studio-test' }),
+  useAuthStore: () => ({ current_studio_id: 'studio-test', role: mockAuthState.role }),
 }));
 
 // --- Test fixtures ---
@@ -166,6 +170,7 @@ describe('AdminCalendarPage', () => {
     setupHolidays();
     mockOpenStudentsModal.mockResolvedValue(undefined);
     mockRefetch.mockResolvedValue(undefined);
+    mockAuthState.role = 'admin';
     setupData();
   });
 
@@ -219,6 +224,43 @@ describe('AdminCalendarPage', () => {
 
     expect(mockOpenStudentsModal).toHaveBeenCalledTimes(1);
     expect(mockOpenStudentsModal).toHaveBeenCalledWith(WEDNESDAY_CLASS, RESERVATION_DATE);
+    expect(container.querySelector('.modal-header')).toBeNull();
+  });
+
+  it('solo el admin abre el modal de alumnos desde la grilla', () => {
+    setupData({ classes: [WEDNESDAY_CLASS] });
+
+    renderPage();
+
+    expandDay();
+    fireEvent.click(screen.getByText('Funcional'));
+
+    expect(mockOpenStudentsModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('el profesor no abre el modal de alumnos desde la grilla', () => {
+    mockAuthState.role = 'teacher';
+    setupData({ classes: [WEDNESDAY_CLASS] });
+
+    const { container } = renderPage();
+
+    expandDay();
+    fireEvent.click(screen.getByText('Funcional'));
+
+    expect(mockOpenStudentsModal).not.toHaveBeenCalled();
+    expect(container.querySelector('.modal-header')).toBeNull();
+  });
+
+  it('el alumno no abre el modal de alumnos desde la grilla', () => {
+    mockAuthState.role = 'student';
+    setupData({ classes: [WEDNESDAY_CLASS] });
+
+    const { container } = renderPage();
+
+    expandDay();
+    fireEvent.click(screen.getByText('Funcional'));
+
+    expect(mockOpenStudentsModal).not.toHaveBeenCalled();
     expect(container.querySelector('.modal-header')).toBeNull();
   });
 
