@@ -57,8 +57,14 @@ describe('EnrolledStudentsModal', () => {
     vi.clearAllMocks();
   });
 
-  it('muestra el botón de baja por defecto y delega la baja al confirmar', () => {
+  it('no muestra el botón de baja por defecto (solo admin gestiona bajas)', () => {
     const { container } = renderModal();
+
+    expect(container.querySelector('.icon-btn.text-danger')).toBeNull();
+  });
+
+  it('muestra el botón de baja con canRemove y delega la baja al confirmar', () => {
+    const { container } = renderModal({ canRemove: true });
 
     const removeButton = getRemoveButton(container);
     fireEvent.click(removeButton);

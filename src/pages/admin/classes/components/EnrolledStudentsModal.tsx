@@ -11,7 +11,10 @@ export function EnrolledStudentsModal({
   students,
   isLoading,
   onStudentRemoved,
-  canRemove = true
+  // Safe by default: unenrolling others is admin-only. Every caller must opt
+  // in explicitly (admin routes pass true; non-admin viewers pass false or
+  // omit the prop).
+  canRemove = false
 }: EnrolledStudentsModalProps) {
   const {
     removingId,

@@ -27,6 +27,9 @@ vi.mock('@/core/store/useAuthStore', () => ({
     { getState: () => mockState },
   ),
 }));
+// Barrel stubs are NOT behavioral: every test in this file imports services
+// directly from their own modules. This mock only prevents real module loading
+// when the dynamic AdminCalendarPage import resolves the barrel.
 vi.mock('@/core/services', () => ({ classesService: { cancelEnrollment: vi.fn() }, enrollmentsService: {} }));
 vi.mock('@/core/hooks/admin/useAdminCalendarData', () => ({ useAdminCalendarData: mockData }));
 vi.mock('@/core/hooks/shared/useHolidays', async (importOriginal) => {

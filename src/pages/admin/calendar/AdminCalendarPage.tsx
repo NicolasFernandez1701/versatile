@@ -240,6 +240,7 @@ export function AdminCalendarPage() {
           onClose={closeStudentsModal}
           students={students}
           isLoading={loadingStudents}
+          canRemove={isAdmin}
           onStudentRemoved={() => {
             if (viewingStudentsClass) {
               openStudentsModal(viewingStudentsClass, toReservationDate(date));

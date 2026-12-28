@@ -105,6 +105,7 @@ export function ClassesPage() {
         onClose={closeStudentsModal}
         students={students}
         isLoading={loadingStudents}
+        canRemove={true}
         onStudentRemoved={() => {
           if (viewingStudentsClass) {
             openStudentsModal(viewingStudentsClass);

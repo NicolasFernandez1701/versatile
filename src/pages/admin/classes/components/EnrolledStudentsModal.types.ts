@@ -7,7 +7,8 @@ export interface EnrolledStudentsModalProps {
   students: EnrollmentEntity[];
   isLoading: boolean;
   onStudentRemoved?: () => void;
-  /** Unenrollment is an admin-only action (RLS enrolls admin-only); renderers
-   * must pass false for any non-admin viewer of the shared grid. */
+  /** Unenrollment is an admin-only action (RLS enrolls admin-only). Defaults
+   * to false so a non-admin viewer without the flag never sees the destructive
+   * button; admin callers must pass true explicitly. */
   canRemove?: boolean;
 }
