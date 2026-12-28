@@ -24,7 +24,7 @@ T2 (S1+S2) — role-scoped calendar UI: enrollment management (EnrolledStudentsM
 
 T3 (S4) — admin student unlink action on StudentsPage with confirmation modal, calling usersService.deleteUser(id, 'student'). Route: inline. Commit: `0981c45` (gate: tsc 0, lint 0, suite 871/871; GGA fix: StudentCardProps moved to StudentCard.types.ts per AGENTS.md §2)
 
-T4 (S5) — invitations management: admin page listing pending studio_invitations with revoke action (new service functions + hook). Route: inline. Commit: —
+T4 (S5) — invitations management: admin page listing pending studio_invitations with revoke action (new service functions + hook). Route: worker (`gentle-ai-worker`) + parent verification. Commit: `44a10f5` (gate: tsc 0, lint 0, suite 882/882; GGA fixes: OverflowMenuProps → OverflowMenu.types.ts, UseInvitationsResult → invitations.types.ts). DB check: studio_invitations role CHECK ('teacher','student') matches InvitationRole; admin-scoped SELECT/DELETE policies exist (schema.sql:491-522), no schema change needed.
 
 ## Log
 
