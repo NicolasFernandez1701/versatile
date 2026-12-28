@@ -14,6 +14,7 @@ DROP TABLE IF EXISTS public.attendance CASCADE;
 DROP TABLE IF EXISTS public.enrollments CASCADE;
 DROP TABLE IF EXISTS public.payments CASCADE;
 DROP TABLE IF EXISTS public.classes CASCADE;
+DROP TABLE IF EXISTS public.plan_changes CASCADE;
 DROP TABLE IF EXISTS public.plan_activities CASCADE;
 DROP TABLE IF EXISTS public.teacher_details CASCADE;
 DROP TABLE IF EXISTS public.specialties CASCADE;
