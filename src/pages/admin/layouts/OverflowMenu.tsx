@@ -1,17 +1,12 @@
-import { User, Users, Tag, BookOpen, ClipboardCheck, Wallet, BarChart3 } from 'lucide-react';
-
-interface OverflowMenuProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onNavigate: (path: string) => void;
-  currentPath: string;
-}
+import { User, Users, Tag, BookOpen, ClipboardCheck, Wallet, BarChart3, Mail } from 'lucide-react';
+import type { OverflowMenuProps } from './OverflowMenu.types';
 
 const menuItems = [
   { label: 'Alumnos', icon: Users, path: '/admin/students' },
   { label: 'Planes', icon: Tag, path: '/admin/plans' },
   { label: 'Profesores', icon: BookOpen, path: '/admin/teachers' },
   { label: 'Matrículas', icon: ClipboardCheck, path: '/admin/enrollments' },
+  { label: 'Invitaciones', icon: Mail, path: '/admin/invitations' },
   { label: 'Finanzas', icon: Wallet, path: '/admin/finances' },
   { label: 'Reportes', icon: BarChart3, path: '/admin/reports' },
   { label: 'Perfil', icon: User, path: '/admin/profile' },

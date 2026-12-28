@@ -22,7 +22,7 @@ T1 (S3) — fail-loud enrollment mutations: enrollmentsService.enrollStudent/une
 
 T2 (S1+S2) — role-scoped calendar UI: enrollment management (EnrolledStudentsModal add/remove) visible only for admin on the shared grid; student keeps own Cancelar on /student/classes; teacher page untouched (attendance only). Route: inline. Commit: `8284cbb` (gate: tsc 0, lint 0, suite 866/866)
 
-T3 (S4) — admin student unlink action on StudentsPage with confirmation modal, calling usersService.deleteUser(id, 'student'). Route: inline. Commit: —
+T3 (S4) — admin student unlink action on StudentsPage with confirmation modal, calling usersService.deleteUser(id, 'student'). Route: inline. Commit: `0981c45` (gate: tsc 0, lint 0, suite 871/871; GGA fix: StudentCardProps moved to StudentCard.types.ts per AGENTS.md §2)
 
 T4 (S5) — invitations management: admin page listing pending studio_invitations with revoke action (new service functions + hook). Route: inline. Commit: —
 
@@ -33,3 +33,5 @@ L1 (2026-12-28, verbatim): "Primero que nada hay que modificar algunas acciones.
 L2 (2026-12-28): Owner decisions: student keeps self-cancel of own reservation ("Sí, mantenerla"); scope includes S4 invitations management ("Incluir S4 (invitaciones)").
 
 L3 (2026-12-28): Audit by gentle-ai-explore on main @ e9e4439: DB already enforces admin-only enrollment INSERT/UPDATE/DELETE (schema.sql:930-1000) and admin-guarded unlink_studio_member (schema.sql:1329-1410); bugs: shared AdminCalendarPage renders enrollment-delete affordance for teacher/student with silent 0-row success; no admin UI to unlink students or manage invitations.
+
+L4 (2026-12-28, owner): "Estos cambios en la logica que estamos aplicando partiendo desde main, claramente se tienen que trasladar al refactor que pausamos, pero eso lo hacemos luego." — After this feature is done, port the role-gating logic changes (T1-T4) onto the paused dev branch (factory refactor: files moved to platform/, src/ui; AdminCalendarPage/EnrolledStudentsModal/users.service have new paths there). Deferred on purpose; dev stays frozen at 1bddc1e until then.

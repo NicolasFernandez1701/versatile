@@ -19,7 +19,8 @@ import {
   User,
   LayoutGrid,
   Bell,
-  BarChart3
+  BarChart3,
+  Mail
 } from 'lucide-react';
 import { OverflowMenu } from './OverflowMenu';
 import '../styles/admin.css';
@@ -57,7 +58,7 @@ export function AdminLayout() {
     };
   }, [user?.id]);
 
-  const overflowRoutes = ['/admin/students', '/admin/plans', '/admin/teachers', '/admin/enrollments', '/admin/finances', '/admin/reports', '/admin/profile'];
+  const overflowRoutes = ['/admin/students', '/admin/plans', '/admin/teachers', '/admin/enrollments', '/admin/invitations', '/admin/finances', '/admin/reports', '/admin/profile'];
   const isOverflowActive = overflowRoutes.some((route) =>
     location.pathname.startsWith(route),
   );
@@ -172,6 +173,13 @@ export function AdminLayout() {
           >
             <ClipboardCheck size={20} />
             <span>Matrículas</span>
+          </NavLink>
+          <NavLink
+            to="/admin/invitations"
+            className={({ isActive }) => `nav-item hide-on-mobile ${isActive ? 'active' : ''}`}
+          >
+            <Mail size={20} />
+            <span>Invitaciones</span>
           </NavLink>
           <NavLink
             to="/admin/reports"
