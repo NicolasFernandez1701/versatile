@@ -1,16 +1,9 @@
-import { User, CreditCard, ChevronRight, MessageCircle, Mail } from 'lucide-react';
+import { User, CreditCard, ChevronRight, MessageCircle, Mail, Trash2 } from 'lucide-react';
+import { Button } from '@/ui';
+import type { StudentCardProps } from './StudentCard.types';
 import './student-card.css';
 
-interface StudentCardProps {
-  name: string;
-  plan: string;
-  status: 'Al Día' | 'Pendiente' | 'Vencido' | 'Sin Plan';
-  phone?: string | null;
-  email?: string | null;
-  onPress: () => void;
-}
-
-export function StudentCard({ name, plan, status, phone, email, onPress }: StudentCardProps) {
+export function StudentCard({ name, plan, status, phone, email, onPress, onDelete }: StudentCardProps) {
   const getBadgeClass = () => {
     switch (status) {
       case 'Al Día':
@@ -60,6 +53,19 @@ export function StudentCard({ name, plan, status, phone, email, onPress }: Stude
         </div>
         <div className="student-card-right">
           <div className={`status-badge ${getBadgeClass()}`}>{status}</div>
+          {onDelete && (
+            <Button
+              variant="danger"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              title="Desvincular del estudio"
+              aria-label="Desvincular del estudio"
+            >
+              <Trash2 size={18} />
+            </Button>
+          )}
           <ChevronRight className="text-secondary" size={20} />
         </div>
       </div>

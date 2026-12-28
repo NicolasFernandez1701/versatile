@@ -5,16 +5,37 @@ import { useUsersStore } from '@/core/store/useUsersStore';
 import { useStudentStatus } from '@/core/hooks/admin/useStudentStatus';
 import { StudentCard } from './components/StudentCard';
 import { StudentFormModal } from './components/StudentFormModal';
+import { ConfirmModal } from '@/ui';
+import { useAlert } from '@/ui/useAlert';
+import { getErrorMessage } from '@/core/utils/errorMessage';
 import './students.css';
 import { Loader } from '@/ui';
 
 export function StudentsPage() {
   const navigate = useNavigate();
   const { students, loading, fetchStudents } = useUsersStore();
+  const deleteStudent = useUsersStore((state) => state.deleteUser);
+  const { showError, showSuccess } = useAlert();
   const { getStatus } = useStudentStatus();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const confirmDelete = async () => {
+    if (!deletingId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteStudent(deletingId, 'student');
+      showSuccess('Alumno desvinculado del estudio.');
+    } catch (err: unknown) {
+      showError(getErrorMessage(err, 'Error al desvincular alumno'));
+    } finally {
+      setIsDeleting(false);
+      setDeletingId(null);
+    }
+  };
 
   useEffect(() => {
     fetchStudents();
@@ -93,6 +114,7 @@ export function StudentsPage() {
                 setEditingStudentId(item.id);
                 setIsModalOpen(true);
               }}
+              onDelete={() => setDeletingId(item.id)}
             />
           ))
         )}
@@ -110,6 +132,18 @@ export function StudentsPage() {
           setIsModalOpen(false);
           fetchStudents();
         }}
+      />
+
+      <ConfirmModal
+        isOpen={!!deletingId}
+        title="Desvincular Alumno"
+        message="¿Desvincular a este alumno del estudio? Perderá el acceso a las clases del estudio y se conservará su historial."
+        confirmText="Desvincular"
+        cancelText="Volver"
+        isDestructive={true}
+        isBusy={isDeleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeletingId(null)}
       />
     </div>
   );

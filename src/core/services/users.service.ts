@@ -215,6 +215,6 @@ export const usersService = {
 
     // The RPC raises on every rejected case (not an admin, not a member, last admin),
     // so a silent no-op is impossible. Surface the real database message.
-    if (error) throw new Error(error.message || 'No se pudo desvincular al profesor');
+    if (error) throw new Error(error.message || 'No se pudo desvincular al miembro');
   }
 };

@@ -18,9 +18,9 @@ S6 (non-goals): no DB schema changes; no change to self_enroll RPC; DB cleanup f
 
 ## Tasks
 
-T1 (S3) — fail-loud enrollment mutations: enrollmentsService.enrollStudent/unenrollStudent and classesService.cancelEnrollment verify affected rows and throw on 0; hooks surface the error; service tests for 0-row and normal cases. Route: inline. Commit: —
+T1 (S3) — fail-loud enrollment mutations: enrollmentsService.enrollStudent/unenrollStudent and classesService.cancelEnrollment verify affected rows and throw on 0; hooks surface the error; service tests for 0-row and normal cases. Route: inline. Commit: `4e3b1e2` (gate: tsc 0, lint 0, suite 861/861)
 
-T2 (S1+S2) — role-scoped calendar UI: enrollment management (EnrolledStudentsModal add/remove) visible only for admin on the shared grid; student keeps own Cancelar on /student/classes; teacher page untouched (attendance only). Route: inline. Commit: —
+T2 (S1+S2) — role-scoped calendar UI: enrollment management (EnrolledStudentsModal add/remove) visible only for admin on the shared grid; student keeps own Cancelar on /student/classes; teacher page untouched (attendance only). Route: inline. Commit: `8284cbb` (gate: tsc 0, lint 0, suite 866/866)
 
 T3 (S4) — admin student unlink action on StudentsPage with confirmation modal, calling usersService.deleteUser(id, 'student'). Route: inline. Commit: —
 
