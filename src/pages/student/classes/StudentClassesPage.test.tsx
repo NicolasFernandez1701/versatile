@@ -314,6 +314,52 @@ describe('StudentClassesPage', () => {
     });
   });
 
+  it('disables the cancel button with a hint when the class starts in less than 30 minutes', () => {
+    vi.setSystemTime(new Date(2026, 8, 2, 18, 45, 0));
+    const reservation: AttendanceRecord = {
+      id: 'enr-1',
+      enrollment_id: 'enr-1',
+      date: isoDay(WEDNESDAY_OF_CROSS_MONTH_WEEK),
+      status: 'confirmed',
+      enrollments: { student_id: 'student-1', class_id: 'class-wed' },
+    };
+    stubDataHook([], {
+      loading: false,
+      classesList: [WEDNESDAY_CLASS],
+      reservations: [reservation],
+    });
+
+    const { getByText, queryByText } = render(<StudentClassesPage />);
+    const cancelButton = getByText('Cancelar reserva') as HTMLButtonElement;
+
+    expect(cancelButton.disabled).toBe(true);
+    expect(getByText('Cancelación cerrada (menos de 30 min)')).toBeTruthy();
+
+    fireEvent.click(cancelButton);
+    expect(queryByText('Sí, cancelar')).toBeNull();
+  });
+
+  it('keeps the cancel button enabled when the class starts in more than 30 minutes', () => {
+    vi.setSystemTime(new Date(2026, 8, 2, 18, 15, 0));
+    const reservation: AttendanceRecord = {
+      id: 'enr-1',
+      enrollment_id: 'enr-1',
+      date: isoDay(WEDNESDAY_OF_CROSS_MONTH_WEEK),
+      status: 'confirmed',
+      enrollments: { student_id: 'student-1', class_id: 'class-wed' },
+    };
+    stubDataHook([], {
+      loading: false,
+      classesList: [WEDNESDAY_CLASS],
+      reservations: [reservation],
+    });
+
+    const { getByText } = render(<StudentClassesPage />);
+    const cancelButton = getByText('Cancelar reserva') as HTMLButtonElement;
+
+    expect(cancelButton.disabled).toBe(false);
+  });
+
   it('shows the real error message when cancelling fails', async () => {
     vi.setSystemTime(MONDAY_WEEK_CROSSES_MONTH);
     mockSelfCancelEnrollment.mockRejectedValueOnce(new Error('No se pudo cancelar'));

@@ -585,6 +585,17 @@ describe('enrollmentsService', () => {
         'No se canceló ninguna inscripción (no existe o no es tuya)'
       );
     });
+
+    it('debería propagar el rechazo del RPC cuando la clase empieza en menos de 30 minutos', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'Las cancelaciones se permiten hasta 30 minutos antes de la clase.' },
+      });
+
+      await expect(enrollmentsService.selfCancelEnrollment('enr-001')).rejects.toThrow(
+        'Las cancelaciones se permiten hasta 30 minutos antes de la clase.'
+      );
+    });
   });
 
   // ────────────────────────────────────────────

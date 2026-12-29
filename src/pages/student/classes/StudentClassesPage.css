@@ -46,3 +46,14 @@
 .student-cancel-btn:hover {
   background: var(--badge-inactive-bg);
 }
+
+.student-cancel-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.student-cancel-hint {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+}

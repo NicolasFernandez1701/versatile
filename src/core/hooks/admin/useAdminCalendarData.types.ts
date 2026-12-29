@@ -8,6 +8,6 @@ export interface UseAdminCalendarDataResult {
   viewingStudentsClass: ClassEntity | null;
   students: EnrollmentEntity[];
   loadingStudents: boolean;
-  openStudentsModal: (cls: ClassEntity, reservationDate: string) => Promise<void>;
+  openStudentsModal: (cls: ClassEntity) => Promise<void>;
   closeStudentsModal: () => void;
 }

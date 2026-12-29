@@ -214,7 +214,7 @@ describe('AdminCalendarPage', () => {
     expectNoInlineStyles(container, EXTRACTED_STYLE_SELECTORS);
   });
 
-  it('delega la apertura del modal de alumnos con la fecha del día seleccionado', () => {
+  it('delega la apertura del modal de alumnos (todas las reservas de la clase)', () => {
     setupData({ classes: [WEDNESDAY_CLASS] });
 
     const { container } = renderPage();
@@ -223,7 +223,7 @@ describe('AdminCalendarPage', () => {
     fireEvent.click(screen.getByText('Funcional'));
 
     expect(mockOpenStudentsModal).toHaveBeenCalledTimes(1);
-    expect(mockOpenStudentsModal).toHaveBeenCalledWith(WEDNESDAY_CLASS, RESERVATION_DATE);
+    expect(mockOpenStudentsModal).toHaveBeenCalledWith(WEDNESDAY_CLASS);
     expect(container.querySelector('.modal-header')).toBeNull();
   });
 

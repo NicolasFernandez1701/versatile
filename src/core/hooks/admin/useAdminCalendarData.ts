@@ -41,23 +41,21 @@ export function useAdminCalendarData(studioId: string | undefined): UseAdminCale
   const [students, setStudents] = useState<EnrollmentEntity[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(false);
 
-  // The caller computes the YYYY-MM-DD reservation date (it owns the selected
-  // calendar day) and passes it in; the hook only transports it.
-  const openStudentsModal = useCallback(
-    async (cls: ClassEntity, reservationDate: string) => {
-      setViewingStudentsClass(cls);
-      setLoadingStudents(true);
-      try {
-        const data = await classesService.getEnrolledStudents(cls.id, reservationDate);
-        setStudents(data);
-      } catch (error) {
-        console.error('Error fetching students:', error);
-      } finally {
-        setLoadingStudents(false);
-      }
-    },
-    [],
-  );
+  // Lists ALL active enrollments of the class (every reservation date), so the
+  // modal matches the agenda's "Anotados" counter and never shows an empty
+  // list just because the selected calendar day has no reservations yet.
+  const openStudentsModal = useCallback(async (cls: ClassEntity) => {
+    setViewingStudentsClass(cls);
+    setLoadingStudents(true);
+    try {
+      const data = await classesService.getEnrolledStudents(cls.id);
+      setStudents(data);
+    } catch (error) {
+      console.error('Error fetching students:', error);
+    } finally {
+      setLoadingStudents(false);
+    }
+  }, []);
 
   // Matches the page: closing clears only the viewed class, keeping `students`
   // until the next open replaces them.

@@ -95,6 +95,11 @@ export function EnrolledStudentsModal({
                           <Mail size={12} /> {profile.email}
                         </p>
                       )}
+                      {enroll.reservation_date && (
+                        <p className="enrolled-contact">
+                          Reserva: {enroll.reservation_date}
+                        </p>
+                      )}
                       {profile.phone && (
                         <p className="enrolled-contact">
                           <Phone size={12} /> {profile.phone}

@@ -178,7 +178,7 @@ describe('useAdminCalendarData', () => {
     expect(result.current.classes).toEqual([mockClassWithCount]);
   });
 
-  it('openStudentsModal exposes the class immediately, toggles loadingStudents and stores the enrollments', async () => {
+  it('openStudentsModal exposes the class immediately, toggles loadingStudents and stores all active enrollments (every reservation date)', async () => {
     const gate = deferred<EnrollmentEntity[]>();
     mockGetEnrolledStudents.mockReturnValueOnce(gate.promise);
 
@@ -187,13 +187,13 @@ describe('useAdminCalendarData', () => {
 
     let opening!: Promise<void>;
     act(() => {
-      opening = result.current.openStudentsModal(mockClass, RESERVATION_DATE);
+      opening = result.current.openStudentsModal(mockClass);
     });
 
     expect(result.current.viewingStudentsClass).toEqual(mockClass);
     expect(result.current.loadingStudents).toBe(true);
     expect(result.current.students).toEqual([]);
-    expect(mockGetEnrolledStudents).toHaveBeenCalledWith('class-001', RESERVATION_DATE);
+    expect(mockGetEnrolledStudents).toHaveBeenCalledWith('class-001');
 
     await act(async () => {
       gate.resolve([mockEnrollment]);
@@ -215,7 +215,7 @@ describe('useAdminCalendarData', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
-      await result.current.openStudentsModal(mockClass, RESERVATION_DATE);
+      await result.current.openStudentsModal(mockClass);
     });
 
     expect(consoleSpy.mock.calls).toEqual([['Error fetching students:', error]]);
@@ -229,7 +229,7 @@ describe('useAdminCalendarData', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
-      await result.current.openStudentsModal(mockClass, RESERVATION_DATE);
+      await result.current.openStudentsModal(mockClass);
     });
 
     expect(result.current.viewingStudentsClass).toEqual(mockClass);

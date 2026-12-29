@@ -7,6 +7,22 @@ import type {
   UseEnrollClassParams,
 } from '@/core/types/enrollments.types';
 
+export const CANCEL_CUTOFF_MINUTES = 30;
+export const CANCEL_CUTOFF_HINT = 'Cancelación cerrada (menos de 30 min)';
+
+/** Class wall time in the device's local timezone (studio's region for this product). */
+export function buildClassDateTime(reservationDate: string, startTime: string): Date {
+  const [year, month, day] = reservationDate.split('-').map(Number);
+  const [hours, minutes] = startTime.split(':').map(Number);
+  return new Date(year, month - 1, day, hours, minutes, 0, 0);
+}
+
+/** A student can self-cancel only while more than 30 minutes remain before start. */
+export function isCancelWindowOpen(classDateTime: Date, now: Date = new Date()): boolean {
+  const cutoffMs = CANCEL_CUTOFF_MINUTES * 60 * 1000;
+  return classDateTime.getTime() > now.getTime() + cutoffMs;
+}
+
 export function isActivityAvailable(
   activityName: string,
   planLimits: StudentClassLimit,

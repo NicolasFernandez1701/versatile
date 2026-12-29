@@ -11,13 +11,6 @@ import { useAuthStore } from '@/core/store/useAuthStore';
 
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
-// The page owns the selected day, so it formats the reservation date the
-// enrolled-students query expects (local day as YYYY-MM-DD).
-function toReservationDate(day: Date): string {
-  const localDate = new Date(day.getTime() - day.getTimezoneOffset() * 60000);
-  return localDate.toISOString().split('T')[0];
-}
-
 export function AdminCalendarPage() {
   const { current_studio_id, role } = useAuthStore();
 
@@ -208,7 +201,7 @@ export function AdminCalendarPage() {
                     <div
                       key={c.id}
                       className="schedule-class-row"
-                      onClick={isAdmin ? () => openStudentsModal(c, toReservationDate(date)) : undefined}
+                      onClick={isAdmin ? () => openStudentsModal(c) : undefined}
                     >
                       <div className="schedule-class-info">
                         <strong className="schedule-class-name">{c.activity_name}</strong>
@@ -243,7 +236,7 @@ export function AdminCalendarPage() {
           canRemove={isAdmin}
           onStudentRemoved={() => {
             if (viewingStudentsClass) {
-              openStudentsModal(viewingStudentsClass, toReservationDate(date));
+              openStudentsModal(viewingStudentsClass);
               // Silent, as the previous local fetch was: removing a student must
               // not flash the agenda loader.
               refetch({ silent: true });
@@ -251,7 +244,7 @@ export function AdminCalendarPage() {
           }}
           onPaymentRecorded={() => {
             if (viewingStudentsClass) {
-              openStudentsModal(viewingStudentsClass, toReservationDate(date));
+              openStudentsModal(viewingStudentsClass);
               refetch({ silent: true });
             }
           }}

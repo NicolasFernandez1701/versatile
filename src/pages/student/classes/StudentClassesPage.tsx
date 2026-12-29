@@ -3,7 +3,14 @@ import { useAuthStore } from '@/core/store/useAuthStore';
 import { Loader, Button, ConfirmModal } from '@/ui';
 import { Clock, CheckCircle, XCircle } from 'lucide-react';
 import { useStudentClassesData } from '@/core/hooks/student/useStudentClassesData';
-import { useEnrollClass, useCancelClass, isActivityAvailable } from '@/core/hooks/student/useStudentClassesBooking';
+import {
+  useEnrollClass,
+  useCancelClass,
+  isActivityAvailable,
+  buildClassDateTime,
+  isCancelWindowOpen,
+  CANCEL_CUTOFF_HINT,
+} from '@/core/hooks/student/useStudentClassesBooking';
 import { formatCurrency } from '@/core/utils/formatCurrency';
 import type { ClassEntity } from '@/core/types/classes.types';
 import './StudentClassesPage.css';
@@ -195,6 +202,9 @@ export function StudentClassesPage() {
                     const [hours, minutes] = cls.start_time.split(':');
                     classDateTime.setHours(parseInt(hours, 10), parseInt(minutes, 10), 0, 0);
                     const isPast = now > classDateTime;
+                    const canCancel = reservation
+                      ? isCancelWindowOpen(buildClassDateTime(reservation.date, cls.start_time), now)
+                      : false;
 
                     return (
                       <div
@@ -280,6 +290,7 @@ export function StudentClassesPage() {
                               <Button
                                 variant="secondary"
                                 className="student-cancel-btn"
+                                disabled={!canCancel}
                                 onClick={() =>
                                   setReservationToCancel({
                                     id: reservation.id,
@@ -290,6 +301,9 @@ export function StudentClassesPage() {
                               >
                                 Cancelar reserva
                               </Button>
+                              {!canCancel && (
+                                <span className="student-cancel-hint">{CANCEL_CUTOFF_HINT}</span>
+                              )}
                             </div>
                           ) : hasActivePlan ? (
                             <Button
