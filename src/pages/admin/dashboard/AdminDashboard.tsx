@@ -2,47 +2,13 @@ import { useNavigate } from 'react-router-dom';
 import { Users, Calendar, TrendingUp, DollarSign, ClipboardList, BookOpen, Tag } from 'lucide-react';
 import { SummaryCard } from './components/SummaryCard';
 import { formatCurrency } from '@/core/utils/formatCurrency';
-import { dashboardService } from '@/core/services';
-import { useAsyncResource } from '@/core/hooks/shared/useAsyncResource';
-import type { DashboardStats, FinancialBalance } from '@/core/types/dashboard.types';
-import type { ClassEntity } from '@/core/types/classes.types';
+import { useAdminDashboard } from '@/core/hooks/admin/useAdminDashboard';
 import { Loader } from '@/ui';
-import { useAuthStore } from '@/core/store/useAuthStore';
 import './dashboard.css';
-
-interface AdminDashboardResource {
-  stats: DashboardStats;
-  balance: FinancialBalance;
-  todayClasses: ClassEntity[];
-}
 
 export function AdminDashboard() {
   const navigate = useNavigate();
-  const { current_studio_id } = useAuthStore();
-
-  // Single keyed resource (newest-wins + unmount safety via the shared
-  // primitive). This also resolves the react-hooks/immutability error: there
-  // is no loader function for the effect to capture before declaration.
-  const resource = useAsyncResource<AdminDashboardResource>(
-    async () => {
-      if (!current_studio_id) {
-        throw new Error('AdminDashboard requires a studio');
-      }
-      const [s, b, c] = await Promise.all([
-        dashboardService.getDashboardStats(current_studio_id),
-        dashboardService.getFinancialBalance(current_studio_id),
-        dashboardService.getTodayClasses(),
-      ]);
-      return { stats: s, balance: b, todayClasses: c };
-    },
-    [current_studio_id],
-    {
-      enabled: !!current_studio_id,
-      onError: (error) => {
-        console.error('Error cargando el dashboard:', error);
-      },
-    },
-  );
+  const resource = useAdminDashboard();
 
   const stats = resource.data?.stats ?? null;
   const balance = resource.data?.balance ?? null;
@@ -51,15 +17,7 @@ export function AdminDashboard() {
 
   if (loading || !stats || !balance) {
     return (
-      <div
-        className="page-container"
-        style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          minHeight: '60vh'
-        }}
-      >
+      <div className="page-container dashboard-loader-page">
         <Loader text="Cargando métricas..." />
       </div>
     );
@@ -68,7 +26,7 @@ export function AdminDashboard() {
   return (
     <div className="page-container dashboard-page">
       <div className="dashboard-section">
-        <h2 className="section-title">Vista General</h2>
+        <h2 className="section-title">Vista general</h2>
         <div className="summary-grid">
           <SummaryCard
             title="Ingresos del Mes"
@@ -102,26 +60,26 @@ export function AdminDashboard() {
       </div>
 
       <div className="dashboard-section hide-on-desktop">
-        <h2 className="section-title">Acciones Rápidas</h2>
+        <h2 className="section-title">Acciones rápidas</h2>
         <div className="action-grid">
           {/* Fila 1: Gestión de Personas y Clases */}
           <button className="quick-action-btn" onClick={() => navigate('/admin/students')}>
             <div className="action-icon-wrapper bg-students">
-              <Users size={24} color="#2E7D32" />
+              <Users size={24} />
             </div>
             <span>Alumnos</span>
           </button>
 
           <button className="quick-action-btn" onClick={() => navigate('/admin/teachers')}>
             <div className="action-icon-wrapper bg-teachers">
-              <BookOpen size={24} color="#6366f1" />
+              <BookOpen size={24} />
             </div>
             <span>Profesores</span>
           </button>
 
           <button className="quick-action-btn" onClick={() => navigate('/admin/calendar')}>
             <div className="action-icon-wrapper bg-calendar">
-              <Calendar size={24} color="#0277BD" />
+              <Calendar size={24} />
             </div>
             <span>Grilla</span>
           </button>
@@ -129,21 +87,21 @@ export function AdminDashboard() {
           {/* Fila 2: Gestión de Negocio y Finanzas */}
           <button className="quick-action-btn" onClick={() => navigate('/admin/plans')}>
             <div className="action-icon-wrapper bg-plans">
-              <Tag size={24} color="#A794DF" />
+              <Tag size={24} />
             </div>
             <span>Planes</span>
           </button>
 
           <button className="quick-action-btn" onClick={() => navigate('/admin/enrollments')}>
-            <div className="action-icon-wrapper bg-plans">
-              <ClipboardList size={24} color="#6C5CE7" />
+            <div className="action-icon-wrapper bg-enrollments">
+              <ClipboardList size={24} />
             </div>
             <span>Matrículas</span>
           </button>
 
           <button className="quick-action-btn" onClick={() => navigate('/admin/finances')}>
             <div className="action-icon-wrapper bg-payments">
-              <DollarSign size={24} color="#F57F17" />
+              <DollarSign size={24} />
             </div>
             <span>Finanzas</span>
           </button>
@@ -151,28 +109,13 @@ export function AdminDashboard() {
       </div>
 
       <div className="dashboard-section">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '1rem'
-          }}
-        >
-          <h2 className="section-title" style={{ marginBottom: 0 }}>
-            Clases de Hoy
-          </h2>
+        <div className="dashboard-section-header">
+          <h2 className="section-title section-title--flush">Clases de hoy</h2>
         </div>
 
         <div className="today-classes-list">
           {todayClasses.length === 0 ? (
-            <div
-              className="empty-state-cell"
-              style={{
-                background: 'var(--surface-color)',
-                borderRadius: 'var(--border-radius-sm)'
-              }}
-            >
+            <div className="empty-state-cell today-empty-cell">
               No hay clases programadas para hoy.
             </div>
           ) : (

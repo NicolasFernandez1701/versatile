@@ -36,7 +36,7 @@ export function TeacherDashboard() {
       ) : (
         <div className="teacher-dashboard-content">
           <div className="dashboard-section">
-            <h2 className="section-title">Tus Clases de Hoy ({DAYS_MAP[today]})</h2>
+            <h2 className="section-title">Tus clases de hoy ({DAYS_MAP[today]})</h2>
             {todayClasses.length === 0 ? (
               <div className="empty-state teacher-empty-state">
                 <p className="text-secondary">No tenés clases programadas para hoy.</p>
@@ -75,7 +75,7 @@ export function TeacherDashboard() {
           </div>
 
           <div className="dashboard-section">
-            <h2 className="section-title">Otras Clases en la Semana</h2>
+            <h2 className="section-title">Otras clases en la semana</h2>
             {upcomingClasses.length === 0 ? (
               <div className="empty-state teacher-empty-state">
                 <p className="text-secondary">No tenés otras clases asignadas en la semana.</p>

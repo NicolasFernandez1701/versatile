@@ -6,12 +6,10 @@ import { useStudentDashboard } from '@/core/hooks/student/useStudentDashboard';
 import { Loader } from '@/ui';
 import '@/pages/admin/dashboard/dashboard.css';
 import './StudentDashboard.css';
+import type { CSSVars, QuotaRowProps } from './StudentDashboard.types';
 
-// Inline `style` is needed for values computed at runtime (quota fill width/color).
-// This type keeps those CSS custom properties cast-free.
-type CSSVars = React.CSSProperties & Record<`--${string}`, string>;
 
-function QuotaRow({ name, consumed, total, remaining }: { name: string; consumed: number; total: number; remaining: number }) {
+function QuotaRow({ name, consumed, total, remaining }: QuotaRowProps) {
   const pct = total > 0 ? (consumed / total) * 100 : 0;
   const color = remaining > 0 ? 'var(--primary-color)' : 'var(--error-color)';
   const quotaStyle: CSSVars = {
@@ -88,7 +86,7 @@ export function StudentDashboard() {
       <div className="student-dashboard__content">
         {classLimit && Object.keys(classLimit.perActivity).length > 0 && (
           <>
-            <h2 className="student-dashboard__section-title">Mis Cupos del Mes</h2>
+            <h2 className="student-dashboard__section-title">Mis cupos del mes</h2>
             <div className="student-dashboard__card student-dashboard__quotas">
               {Object.values(classLimit.perActivity).map((quota) => (
                 <QuotaRow

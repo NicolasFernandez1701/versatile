@@ -7,6 +7,7 @@ import { RecordPaymentModal } from './components/RecordPaymentModal';
 import { DropinSaleModal } from './components/DropinSaleModal';
 import { usePaymentHistory } from '@/core/hooks/admin/usePaymentHistory';
 import { DataTable, type Column, Button, Loader, Select, Input } from '@/ui';
+import './finances.css';
 
 export function FinancesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -55,7 +56,7 @@ export function FinancesPage() {
       key: 'amount',
       header: 'Monto (Neto)',
       render: (p) => (
-        <span className="text-primary" style={{ fontWeight: 'bold' }}>
+        <span className="text-primary finances-amount-neto">
           {formatCurrency(p.amount)}
         </span>
       )
@@ -63,7 +64,7 @@ export function FinancesPage() {
     {
       key: 'method',
       header: 'Método',
-      render: (p) => <span style={{ textTransform: 'capitalize' }}>{p.payment_method}</span>
+      render: (p) => <span className="finances-method">{p.payment_method}</span>
     },
     {
       key: 'details',
@@ -82,22 +83,11 @@ export function FinancesPage() {
             <li className="text-success">Descuento aplicado (-{formatCurrency(p.discount_applied)})</li>
           )}
           {p.original_amount !== p.amount && !p.late_fee_applied && p.discount_applied === 0 && (
-            <li style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <li className="finances-adjust-row">
               <span>
                 {`Original ${formatCurrency(p.original_amount).replace(/\s/g, '')} → Cobrado ${formatCurrency(p.amount).replace(/\s/g, '')}`}
               </span>
-              <span
-                style={{
-                  background: 'var(--badge-pending-bg)',
-                  color: 'var(--badge-pending-text)',
-                  padding: '0.1rem 0.4rem',
-                  borderRadius: '4px',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                }}
-              >
-                ajuste manual
-              </span>
+              <span className="finances-adjust-badge">ajuste manual</span>
             </li>
           )}
         </ul>
@@ -114,7 +104,7 @@ export function FinancesPage() {
           <h1>Finanzas</h1>
           <p>Registro histórico de pagos y reportes financieros.</p>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div className="finances-header-actions">
           <Button variant="secondary" onClick={() => setIsDropinModalOpen(true)}>
             <Plus size={20} />
             <span>Registrar clase suelta</span>
@@ -127,76 +117,36 @@ export function FinancesPage() {
       </div>
 
       {loading || !balance ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '3rem' }}>
+        <div className="finances-loader">
           <Loader text="Cargando datos financieros..." />
         </div>
       ) : (
         <>
-          <div
-            style={{
-              display: 'flex',
-              gap: '0.5rem',
-              borderBottom: '2px solid var(--border-color)',
-              marginBottom: '1rem',
-              marginTop: '-0.5rem'
-            }}
-          >
+          <div className="finances-tabs">
             <button
               onClick={() => setActiveTab('resumen')}
-              style={{
-                padding: '0.75rem 1.5rem',
-                background: activeTab === 'resumen' ? 'var(--surface-hover)' : 'none',
-                border: 'none',
-                borderBottom:
-                  activeTab === 'resumen'
-                    ? '3px solid var(--primary-color)'
-                    : '3px solid transparent',
-                color: activeTab === 'resumen' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                cursor: 'pointer',
-                fontWeight: activeTab === 'resumen' ? 700 : 500,
-                fontSize: '1rem',
-                transition: 'all 0.2s',
-                borderTopLeftRadius: '8px',
-                borderTopRightRadius: '8px',
-                marginBottom: '-2px'
-              }}
+              className={`finances-tab ${activeTab === 'resumen' ? 'finances-tab--active' : ''}`}
             >
               Resumen por Plan
             </button>
             <button
               onClick={() => setActiveTab('historial')}
-              style={{
-                padding: '0.75rem 1.5rem',
-                background: activeTab === 'historial' ? 'var(--surface-hover)' : 'none',
-                border: 'none',
-                borderBottom:
-                  activeTab === 'historial'
-                    ? '3px solid var(--primary-color)'
-                    : '3px solid transparent',
-                color: activeTab === 'historial' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                cursor: 'pointer',
-                fontWeight: activeTab === 'historial' ? 700 : 500,
-                fontSize: '1rem',
-                transition: 'all 0.2s',
-                borderTopLeftRadius: '8px',
-                borderTopRightRadius: '8px',
-                marginBottom: '-2px'
-              }}
+              className={`finances-tab ${activeTab === 'historial' ? 'finances-tab--active' : ''}`}
             >
               Historial de Pagos
             </button>
           </div>
 
           {activeTab === 'resumen' && (
-            <div className="dashboard-section" style={{ marginBottom: '1rem' }}>
-              <h2 className="section-title">Desglose Financiero por Plan</h2>
-              <div className="table-container" style={{ marginTop: '0' }}>
+            <div className="dashboard-section finances-section">
+              <h2 className="section-title">Desglose financiero por plan</h2>
+              <div className="table-container finances-table-container">
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>Plan</th>
-                      <th style={{ textAlign: 'right' }}>Recaudación Mensual</th>
-                      <th style={{ textAlign: 'right' }}>Recaudación Anual</th>
+                      <th className="finances-th-num">Recaudación Mensual</th>
+                      <th className="finances-th-num">Recaudación Anual</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -215,24 +165,10 @@ export function FinancesPage() {
                               <strong>{planName}</strong>
                             </div>
                           </td>
-                          <td
-                            data-label="Mensual"
-                            style={{
-                              textAlign: 'right',
-                              fontWeight: 600,
-                              color: 'var(--success-color)'
-                            }}
-                          >
+                          <td data-label="Mensual" className="finances-amount-success">
                             {formatCurrency(balance.monthlyByPlan[planName] || 0)}
                           </td>
-                          <td
-                            data-label="Anual"
-                            style={{
-                              textAlign: 'right',
-                              fontWeight: 600,
-                              color: 'var(--primary-color)'
-                            }}
-                          >
+                          <td data-label="Anual" className="finances-amount-primary">
                             {formatCurrency(balance.annualByPlan[planName])}
                           </td>
                         </tr>
@@ -245,21 +181,10 @@ export function FinancesPage() {
           )}
 
           {activeTab === 'historial' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'flex-end',
-                  marginBottom: '0.25rem',
-                  flexWrap: 'wrap',
-                  gap: '0.5rem'
-                }}
-              >
-                <div
-                  style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}
-                >
-                  <div style={{ width: '250px' }}>
+            <div className="finances-history-column">
+              <div className="finances-filters-row">
+                <div className="finances-filters-group">
+                  <div className="finances-filter-input">
                     <Input
                       type="text"
                       icon={<Search size={16} />}
@@ -268,7 +193,7 @@ export function FinancesPage() {
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
-                  <div style={{ width: '180px' }}>
+                  <div className="finances-filter-select">
                     <Select
                       options={[
                         { value: 'all', label: 'Todos los métodos' },
@@ -295,15 +220,7 @@ export function FinancesPage() {
               />
 
               {filteredPayments.length > 0 && (
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    gap: '1.5rem',
-                    marginTop: '1rem'
-                  }}
-                >
+                <div className="finances-pagination">
                   <Button
                     variant="secondary"
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
@@ -311,7 +228,7 @@ export function FinancesPage() {
                   >
                     <ChevronLeft size={16} /> Anterior
                   </Button>
-                  <span className="text-secondary" style={{ fontSize: '0.9rem', fontWeight: 500 }}>
+                  <span className="text-secondary finances-page-label">
                     Página {currentPage} de {totalPages}
                   </span>
                   <Button
