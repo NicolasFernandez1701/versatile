@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuthStore } from '@/core/store/useAuthStore';
 import { usersService } from '@/core/services';
 import { useAlert } from '@/ui/useAlert';
-import { usePasswordStep } from './usePasswordStep';
 import { useDateInput } from './useDateInput';
 import { getErrorMessage } from '@/core/utils/errorMessage';
 import type { Specialty, TeacherOnboardingPayload } from '@/core/types/users.types';
@@ -16,10 +15,11 @@ export function useTeacherOnboarding(): UseTeacherOnboardingResult {
   const { showError } = useAlert();
 
   const [step, setStep] = useState(1);
-  const totalSteps = 3;
+  // Invitations are the only signup path: the user already chose their own
+  // password at /register, so there is no password step anymore.
+  const totalSteps = 2;
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const passwordStep = usePasswordStep();
   const dateInput = useDateInput();
 
   const [address, setAddress] = useState('');
@@ -59,22 +59,6 @@ export function useTeacherOnboarding(): UseTeacherOnboardingResult {
 
   const handleNext = useCallback(async () => {
     if (step === 1) {
-      const passwordError = passwordStep.validate();
-      if (passwordError) {
-        showError(passwordError);
-        return;
-      }
-      setIsSubmitting(true);
-      let success: boolean;
-      try {
-        success = await passwordStep.submitPassword();
-      } finally {
-        // If submitPassword throws, the button must not stay disabled forever.
-        setIsSubmitting(false);
-      }
-      if (!success) return;
-    }
-    if (step === 2) {
       if (!address.trim()) {
         showError('Completá tu dirección');
         return;
@@ -85,7 +69,7 @@ export function useTeacherOnboarding(): UseTeacherOnboardingResult {
       }
     }
     setStep((s) => Math.min(s + 1, totalSteps));
-  }, [step, passwordStep, address, dateInput.value, showError]);
+  }, [step, address, dateInput.value, showError]);
 
   const handlePrev = useCallback(() => {
     setStep((s) => Math.max(s - 1, 1));
@@ -126,7 +110,6 @@ export function useTeacherOnboarding(): UseTeacherOnboardingResult {
     isSubmitting,
     specialtiesState,
     retrySpecialties: loadSpecialties,
-    passwordStep,
     address,
     setAddress,
     dateInput,

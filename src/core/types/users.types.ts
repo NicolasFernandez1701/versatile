@@ -1,5 +1,4 @@
 import type { UseDateInputResult } from '@/core/hooks/onboarding/useDateInput';
-import type { UsePasswordStepResult } from '@/core/hooks/onboarding/usePasswordStep';
 import type { PlanEntity } from './plans.types';
 import type { AppUser } from './auth.types';
 
@@ -206,7 +205,6 @@ export interface UseStudentOnboardingResult {
   step: number;
   totalSteps: number;
   isSubmitting: boolean;
-  passwordStep: UsePasswordStepResult;
   dateInput: UseDateInputResult;
   documentId: string;
   setDocumentId: (value: string) => void;

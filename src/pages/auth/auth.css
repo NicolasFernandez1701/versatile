@@ -1,35 +1,41 @@
+/* Document scroll + dvh (same rule as the mobile admin layout): no fixed
+   inset:0 viewport box and no inner scroller. On Android Chrome a fixed box
+   is sized by the large viewport and ignores the dynamic toolbar, so the
+   content ended up as a small block centered in a huge empty page. */
 .auth-container {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   background-color: var(--background-color);
-  overflow-y: auto;
 }
 
+/* Content-sized column (no flex: 1 / justify-content: center): tall phones
+   keep balanced padding instead of dead space above and below the form. */
 .auth-scroll-content {
-  flex: 1;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 2rem;
-  max-width: 480px;
   width: 100%;
+  max-width: 480px;
   margin: 0 auto;
+  padding: clamp(1.5rem, 5vh, 3rem) clamp(1rem, 5vw, 2rem) clamp(2rem, 6vh, 3.5rem);
 }
 
 .auth-logo-container {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-bottom: 3rem;
+  margin-bottom: clamp(1.5rem, 4vh, 2.5rem);
 }
 
+/* Fluid logo: compact at 360px, capped on tablet/desktop so it never
+   dominates the form. */
 .auth-logo-image {
-  width: 260px;
+  width: clamp(120px, 38vw, 180px);
   max-width: 100%;
   height: auto;
   object-fit: contain;
@@ -38,6 +44,8 @@
 .auth-form-container {
   background-color: transparent;
   width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
 }
 
 .auth-form-title {
@@ -51,7 +59,7 @@
 .auth-form-subtitle {
   font-size: 0.95rem;
   color: var(--text-secondary);
-  margin-bottom: 2rem;
+  margin-bottom: clamp(1.25rem, 3vh, 2rem);
   text-align: center;
 }
 
@@ -145,4 +153,36 @@
   border-radius: 8px;
   font-size: 0.9rem;
   border-left: 3px solid var(--error-color);
+}
+
+/* Tablet portrait and desktop: keep the column capped and give it sane
+   vertical breathing room instead of stretching the form. */
+@media (min-width: 768px) {
+  .auth-scroll-content {
+    padding-top: clamp(2rem, 6vh, 3.5rem);
+    padding-bottom: clamp(2rem, 6vh, 3.5rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .auth-scroll-content {
+    padding-top: clamp(3rem, 10vh, 6rem);
+  }
+}
+
+/* Short viewports (landscape phones, small 360px devices): tighten rhythm
+   so the form is reachable with little or no scrolling. */
+@media (max-height: 640px) {
+  .auth-scroll-content {
+    padding-top: 1.25rem;
+    padding-bottom: 1.5rem;
+  }
+
+  .auth-logo-container {
+    margin-bottom: 1rem;
+  }
+
+  .auth-logo-image {
+    width: clamp(96px, 30vw, 140px);
+  }
 }

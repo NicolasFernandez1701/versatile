@@ -2,33 +2,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useTeacherOnboarding } from './useTeacherOnboarding';
 
-const mockValidate = vi.hoisted(() => vi.fn());
-const mockSubmitPassword = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
 const mockGetSpecialties = vi.hoisted(() => vi.fn());
 const mockSaveTeacherOnboardingDetails = vi.hoisted(() => vi.fn());
+const mockUpdatePassword = vi.hoisted(() => vi.fn());
 const mockUseAuthStore = vi.hoisted(() => vi.fn());
-
-vi.mock('./usePasswordStep', () => ({
-  usePasswordStep: () => ({
-    newPassword: '',
-    setNewPassword: vi.fn(),
-    confirmPassword: '',
-    setConfirmPassword: vi.fn(),
-    showNewPassword: false,
-    toggleShowNewPassword: vi.fn(),
-    showConfirmPassword: false,
-    toggleShowConfirmPassword: vi.fn(),
-    isSubmitting: false,
-    validate: mockValidate,
-    submitPassword: mockSubmitPassword,
-  }),
-}));
 
 vi.mock('@/core/services', () => ({
   usersService: {
     getSpecialties: mockGetSpecialties,
     saveTeacherOnboardingDetails: mockSaveTeacherOnboardingDetails,
+    updatePassword: mockUpdatePassword,
   },
 }));
 
@@ -47,19 +31,28 @@ vi.mock('@/core/store/useAuthStore', () => ({
   ),
 }));
 
-async function advanceToStep(result: { current: ReturnType<typeof useTeacherOnboarding> }, targetStep: number) {
-  while (result.current.step < targetStep) {
-    await act(async () => {
-      await result.current.handleNext();
-    });
-  }
+type TeacherOnboardingHook = ReturnType<typeof useTeacherOnboarding>;
+
+function fillPersonalData(
+  result: { current: TeacherOnboardingHook },
+  data: { address?: string; birthDate?: string } = {},
+) {
+  act(() => {
+    result.current.setAddress(data.address ?? 'Av. Siempre Viva 123');
+    result.current.dateInput.setValue(data.birthDate ?? '25/10/1990');
+  });
+}
+
+async function advanceToSpecialties(result: { current: TeacherOnboardingHook }) {
+  fillPersonalData(result);
+  await act(async () => {
+    await result.current.handleNext();
+  });
 }
 
 describe('useTeacherOnboarding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockValidate.mockReturnValue(null);
-    mockSubmitPassword.mockResolvedValue(true);
     mockGetSpecialties.mockResolvedValue([
       { id: 'spec-001', name: 'Yoga' },
       { id: 'spec-002', name: 'Pilates' },
@@ -81,31 +74,41 @@ describe('useTeacherOnboarding', () => {
     expect(mockGetSpecialties).toHaveBeenCalled();
   });
 
-  it('blocks step 2 advance when address is empty', async () => {
+  it('exposes exactly 2 steps and no password step', () => {
     const { result } = renderHook(() => useTeacherOnboarding());
 
-    await advanceToStep(result, 2);
+    expect(result.current.totalSteps).toBe(2);
+    expect(result.current.step).toBe(1);
+    expect('passwordStep' in result.current).toBe(false);
+  });
 
-    act(() => {
-      result.current.setAddress('');
-    });
+  it('advances from step 1 to step 2 with valid personal data, without updating the password', async () => {
+    const { result } = renderHook(() => useTeacherOnboarding());
+
+    await advanceToSpecialties(result);
+
+    expect(result.current.step).toBe(2);
+    expect(mockShowError).not.toHaveBeenCalled();
+    expect(mockUpdatePassword).not.toHaveBeenCalled();
+  });
+
+  it('blocks step 1 advance when address is empty', async () => {
+    const { result } = renderHook(() => useTeacherOnboarding());
+
+    fillPersonalData(result, { address: '' });
 
     await act(async () => {
       await result.current.handleNext();
     });
 
     expect(mockShowError).toHaveBeenCalledWith('Completá tu dirección');
+    expect(result.current.step).toBe(1);
   });
 
-  it('blocks step 2 advance when birth date is incomplete', async () => {
+  it('blocks step 1 advance when birth date is incomplete', async () => {
     const { result } = renderHook(() => useTeacherOnboarding());
 
-    await advanceToStep(result, 2);
-
-    act(() => {
-      result.current.setAddress('Av. Siempre Viva 123');
-      result.current.dateInput.setValue('25/10');
-    });
+    fillPersonalData(result, { birthDate: '25/10' });
 
     await act(async () => {
       await result.current.handleNext();
@@ -114,21 +117,13 @@ describe('useTeacherOnboarding', () => {
     expect(mockShowError).toHaveBeenCalledWith(
       'La fecha de nacimiento debe tener el formato DD/MM/YYYY',
     );
+    expect(result.current.step).toBe(1);
   });
 
   it('submits with selected specialties and formatted birth_date', async () => {
     const { result } = renderHook(() => useTeacherOnboarding());
 
-    await advanceToStep(result, 2);
-
-    act(() => {
-      result.current.setAddress('Av. Siempre Viva 123');
-      result.current.dateInput.setValue('25/10/1990');
-    });
-
-    await act(async () => {
-      await result.current.handleNext();
-    });
+    await advanceToSpecialties(result);
 
     act(() => {
       result.current.toggleSpecialty('spec-001');
@@ -161,16 +156,7 @@ describe('useTeacherOnboarding', () => {
   it('shows error when submitting without specialties', async () => {
     const { result } = renderHook(() => useTeacherOnboarding());
 
-    await advanceToStep(result, 2);
-
-    act(() => {
-      result.current.setAddress('Av. Siempre Viva 123');
-      result.current.dateInput.setValue('25/10/1990');
-    });
-
-    await act(async () => {
-      await result.current.handleNext();
-    });
+    await advanceToSpecialties(result);
 
     await act(async () => {
       await result.current.handleSubmit();
@@ -192,16 +178,7 @@ describe('useTeacherOnboarding', () => {
 
     const { result } = renderHook(() => useTeacherOnboarding());
 
-    await advanceToStep(result, 2);
-
-    act(() => {
-      result.current.setAddress('Av. Siempre Viva 123');
-      result.current.dateInput.setValue('25/10/1990');
-    });
-
-    await act(async () => {
-      await result.current.handleNext();
-    });
+    await advanceToSpecialties(result);
 
     act(() => {
       result.current.toggleSpecialty('spec-001');

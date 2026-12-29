@@ -1,5 +1,5 @@
 .auth-footer {
-  margin-top: 1.5rem;
+  margin-top: clamp(1.25rem, 3vh, 1.5rem);
   text-align: center;
   font-size: 0.9rem;
   color: var(--text-secondary);

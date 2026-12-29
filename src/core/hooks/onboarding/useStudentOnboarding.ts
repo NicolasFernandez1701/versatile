@@ -2,7 +2,6 @@ import { useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { usersService } from '@/core/services';
 import { useAlert } from '@/ui/useAlert';
-import { usePasswordStep } from './usePasswordStep';
 import { useDateInput } from './useDateInput';
 import { getErrorMessage } from '@/core/utils/errorMessage';
 import type {
@@ -19,10 +18,11 @@ export function useStudentOnboarding(): UseStudentOnboardingResult {
     (newStep: number) => setSearchParams({ step: newStep.toString() }),
     [setSearchParams],
   );
-  const totalSteps = 6;
+  // Invitations are the only signup path: the student already chose their own
+  // password at /register, so there is no password step anymore.
+  const totalSteps = 5;
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const passwordStep = usePasswordStep();
   const dateInput = useDateInput();
 
   // Step 2: Datos Personales
@@ -88,26 +88,40 @@ export function useStudentOnboarding(): UseStudentOnboardingResult {
     return dateValue;
   }, []);
 
+  // Client-side validation of the required Datos Personales fields before
+  // advancing or submitting (GGA rule: validate in the client before send).
+  const validateDatosPersonales = useCallback((): string | null => {
+    if (!documentId.trim()) return 'Ingresá tu número de documento.';
+    if (dateInput.value.length !== 10) {
+      return 'La fecha de nacimiento debe tener el formato DD/MM/YYYY';
+    }
+    if (!address.trim()) return 'Ingresá tu dirección.';
+    if (!emergencyName.trim()) return 'Ingresá el nombre del contacto de emergencia.';
+    if (!emergencyPhone.trim()) return 'Ingresá el teléfono del contacto de emergencia.';
+    return null;
+  }, [documentId, dateInput.value, address, emergencyName, emergencyPhone]);
+
   const handleNext = useCallback(async () => {
     if (step === 1) {
-      const passwordError = passwordStep.validate();
-      if (passwordError) {
-        showError(passwordError);
+      const error = validateDatosPersonales();
+      if (error) {
+        showError(error);
         return;
       }
-      setIsSubmitting(true);
-      const success = await passwordStep.submitPassword();
-      setIsSubmitting(false);
-      if (!success) return;
     }
     if (step < totalSteps) setStep(step + 1);
-  }, [step, passwordStep, setStep, showError]);
+  }, [step, totalSteps, setStep, validateDatosPersonales, showError]);
 
   const handlePrev = useCallback(() => {
     if (step > 1) setStep(step - 1);
   }, [step, setStep]);
 
   const handleSubmit = useCallback(async () => {
+    const validationError = validateDatosPersonales();
+    if (validationError) {
+      showError(validationError);
+      return;
+    }
     if (!agreedData || !agreedMedical || !agreedRules) {
       showError('Debés aceptar los términos y condiciones obligatorios para continuar.');
       return;
@@ -150,6 +164,7 @@ export function useStudentOnboarding(): UseStudentOnboardingResult {
       setIsSubmitting(false);
     }
   }, [
+    validateDatosPersonales,
     agreedData,
     agreedMedical,
     agreedRules,
@@ -179,7 +194,6 @@ export function useStudentOnboarding(): UseStudentOnboardingResult {
     step,
     totalSteps,
     isSubmitting,
-    passwordStep,
     dateInput,
     documentId,
     setDocumentId,

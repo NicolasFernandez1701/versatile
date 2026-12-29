@@ -2,35 +2,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useStudentOnboarding } from './useStudentOnboarding';
 
-const mockValidate = vi.hoisted(() => vi.fn());
-const mockSubmitPassword = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
 const mockSaveStudentOnboardingDetails = vi.hoisted(() => vi.fn());
+const mockUpdatePassword = vi.hoisted(() => vi.fn());
 const mockSetSearchParams = vi.hoisted(() => vi.fn());
 const mockUseAuthStore = vi.hoisted(() => vi.fn());
 let currentStep = '1';
 
-vi.mock('./usePasswordStep', () => ({
-  usePasswordStep: () => ({
-    newPassword: '',
-    setNewPassword: vi.fn(),
-    confirmPassword: '',
-    setConfirmPassword: vi.fn(),
-    showNewPassword: false,
-    toggleShowNewPassword: vi.fn(),
-    showConfirmPassword: false,
-    toggleShowConfirmPassword: vi.fn(),
-    isSubmitting: false,
-    validate: mockValidate,
-    submitPassword: mockSubmitPassword,
-  }),
-}));
-
-
-
 vi.mock('@/core/services', () => ({
   usersService: {
     saveStudentOnboardingDetails: mockSaveStudentOnboardingDetails,
+    updatePassword: mockUpdatePassword,
   },
 }));
 
@@ -61,40 +43,53 @@ describe('useStudentOnboarding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     currentStep = '1';
-    mockValidate.mockReturnValue(null);
-    mockSubmitPassword.mockResolvedValue(true);
     mockSaveStudentOnboardingDetails.mockResolvedValue(undefined);
     mockUseAuthStore.mockReturnValue({ user: { id: 'user-001' } });
   });
 
-  it('blocks advance when step 1 password validation fails', async () => {
-    mockValidate.mockReturnValue('Las contraseñas no coinciden');
-
+  it('exposes exactly 5 steps and no password step', () => {
     const { result } = renderHook(() => useStudentOnboarding());
 
-    await act(async () => {
-      await result.current.handleNext();
-    });
-
-    expect(mockShowError).toHaveBeenCalledWith('Las contraseñas no coinciden');
-    expect(mockSetSearchParams).not.toHaveBeenCalled();
+    expect(result.current.totalSteps).toBe(5);
+    expect(result.current.step).toBe(1);
+    expect('passwordStep' in result.current).toBe(false);
   });
 
-  it('advances from step 1 when password validation succeeds', async () => {
-    mockValidate.mockReturnValue(null);
-
+  it('advances from step 1 to step 2 after validating personal data', async () => {
     const { result } = renderHook(() => useStudentOnboarding());
+
+    act(() => {
+      result.current.setDocumentId('12345678');
+      result.current.dateInput.setValue('25/10/1990');
+      result.current.setAddress('Av. Siempre Viva 123');
+      result.current.setEmergencyName('Jane Doe');
+      result.current.setEmergencyPhone('555-1234');
+    });
 
     await act(async () => {
       await result.current.handleNext();
     });
 
-    expect(mockSubmitPassword).toHaveBeenCalled();
+    expect(mockShowError).not.toHaveBeenCalled();
+    expect(mockUpdatePassword).not.toHaveBeenCalled();
     expect(mockSetSearchParams).toHaveBeenCalledWith({ step: '2' });
   });
 
+  it('does not advance past the last step (step 5)', async () => {
+    currentStep = '5';
+
+    const { result } = renderHook(() => useStudentOnboarding());
+
+    await act(async () => {
+      await result.current.handleNext();
+    });
+
+    expect(mockSetSearchParams).not.toHaveBeenCalled();
+    expect(mockShowError).not.toHaveBeenCalled();
+  });
+
   it('submits with formatted birth_date and all legal agreements checked', async () => {
-    currentStep = '6';
+    currentStep = '5';
 
     const { result } = renderHook(() => useStudentOnboarding());
 
@@ -155,11 +150,16 @@ describe('useStudentOnboarding', () => {
   });
 
   it('shows error and does not submit when legal agreements are missing', async () => {
-    currentStep = '6';
+    currentStep = '5';
 
     const { result } = renderHook(() => useStudentOnboarding());
 
     act(() => {
+      result.current.setDocumentId('12345678');
+      result.current.dateInput.setValue('25/10/1990');
+      result.current.setAddress('Av. Siempre Viva 123');
+      result.current.setEmergencyName('Jane Doe');
+      result.current.setEmergencyPhone('555-1234');
       result.current.setAgreedData(false);
     });
 

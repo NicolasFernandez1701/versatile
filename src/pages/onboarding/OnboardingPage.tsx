@@ -1,7 +1,6 @@
-import { ChevronRight, ChevronLeft, Check, Upload, Eye, EyeOff } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Check, Upload } from 'lucide-react';
 import { useStudentOnboarding } from '@/core/hooks/onboarding/useStudentOnboarding';
 import './onboarding.css';
-import { Input } from '@/ui';
 
 export function OnboardingPage() {
   const onboarding = useStudentOnboarding();
@@ -9,7 +8,6 @@ export function OnboardingPage() {
     step,
     totalSteps,
     isSubmitting,
-    passwordStep,
     dateInput,
     documentId,
     setDocumentId,
@@ -63,73 +61,22 @@ export function OnboardingPage() {
       case 1:
         return (
           <div className="onboarding-section">
-            <h2>Cambio de Contraseña</h2>
-            <p className="section-desc">
-              Por seguridad, debés cambiar la contraseña inicial asignada por la administración.
-            </p>
-            <Input
-              label="Nueva Contraseña (mín. 6 caracteres)"
-              type={passwordStep.showNewPassword ? 'text' : 'password'}
-              value={passwordStep.newPassword}
-              onChange={(e) => passwordStep.setNewPassword(e.target.value)}
-              rightElement={
-                <button
-                  type="button"
-                  onClick={passwordStep.toggleShowNewPassword}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: 0,
-                    cursor: 'pointer',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {passwordStep.showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              }
-            />
-            <Input
-              label="Confirmar Contraseña"
-              type={passwordStep.showConfirmPassword ? 'text' : 'password'}
-              value={passwordStep.confirmPassword}
-              onChange={(e) => passwordStep.setConfirmPassword(e.target.value)}
-              rightElement={
-                <button
-                  type="button"
-                  onClick={passwordStep.toggleShowConfirmPassword}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: 0,
-                    cursor: 'pointer',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {passwordStep.showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              }
-            />
-          </div>
-        );
-      case 2:
-        return (
-          <div className="onboarding-section">
             <h2>1. Datos Personales</h2>
             <p className="section-desc">
               Esta sección sirve para el registro administrativo, contacto y facturación.
             </p>
             <div className="grid-2">
               <div className="form-group">
-                <label>Documento de Identidad (DNI/RUT/Pasaporte)</label>
-                <input
+                <label htmlFor="student-document-id">Documento de Identidad (DNI/RUT/Pasaporte)</label>
+                <input id="student-document-id"
                   type="text"
                   value={documentId}
                   onChange={(e) => setDocumentId(e.target.value)}
                 />
               </div>
               <div className="form-group">
-                <label>Fecha de Nacimiento (DD/MM/AAAA)</label>
-                <input
+                <label htmlFor="student-birth-date">Fecha de Nacimiento (DD/MM/AAAA)</label>
+                <input id="student-birth-date"
                   type="text"
                   placeholder="Ej: 25/10/1990"
                   value={dateInput.value}
@@ -150,21 +97,21 @@ export function OnboardingPage() {
               </div>
             </div>
             <div className="form-group">
-              <label>Dirección (Calle, Ciudad, Provincia/Estado)</label>
-              <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} />
+              <label htmlFor="student-address">Dirección (Calle, Ciudad, Provincia/Estado)</label>
+              <input id="student-address" type="text" value={address} onChange={(e) => setAddress(e.target.value)} />
             </div>
             <div className="grid-2">
               <div className="form-group">
-                <label>Contacto de Emergencia (Nombre)</label>
-                <input
+                <label htmlFor="student-emergency-name">Contacto de Emergencia (Nombre)</label>
+                <input id="student-emergency-name"
                   type="text"
                   value={emergencyName}
                   onChange={(e) => setEmergencyName(e.target.value)}
                 />
               </div>
               <div className="form-group">
-                <label>Contacto de Emergencia (Teléfono)</label>
-                <input
+                <label htmlFor="student-emergency-phone">Contacto de Emergencia (Teléfono)</label>
+                <input id="student-emergency-phone"
                   type="text"
                   value={emergencyPhone}
                   onChange={(e) => setEmergencyPhone(e.target.value)}
@@ -173,7 +120,7 @@ export function OnboardingPage() {
             </div>
           </div>
         );
-      case 3:
+      case 2:
         return (
           <div className="onboarding-section">
             <h2>2. Historial Médico y de Salud</h2>
@@ -256,7 +203,7 @@ export function OnboardingPage() {
             )}
           </div>
         );
-      case 4:
+      case 3:
         return (
           <div className="onboarding-section">
             <h2>3. Estilo de Vida y Actividad Física</h2>
@@ -293,7 +240,7 @@ export function OnboardingPage() {
             </div>
           </div>
         );
-      case 5:
+      case 4:
         return (
           <div className="onboarding-section">
             <h2>4. Objetivos y Preferencias</h2>
@@ -342,7 +289,7 @@ export function OnboardingPage() {
             </div>
           </div>
         );
-      case 6:
+      case 5:
         return (
           <div className="onboarding-section">
             <h2>5. Términos y Consentimiento Legal</h2>

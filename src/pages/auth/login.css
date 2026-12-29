@@ -1,13 +1,14 @@
 .auth-forgot-toggle {
   display: block;
   width: 100%;
+  min-height: 44px; /* touch target */
   background: none;
   border: none;
   color: var(--text-secondary);
   font-size: 0.9rem;
   font-weight: 600;
   margin-top: 1rem;
-  padding: 0.25rem;
+  padding: 0.75rem 0.25rem;
   cursor: pointer;
   text-align: center;
 }

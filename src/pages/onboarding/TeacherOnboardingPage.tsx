@@ -1,4 +1,4 @@
-import { ChevronRight, ChevronLeft, Check, Eye, EyeOff } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Check } from 'lucide-react';
 import { useTeacherOnboarding } from '@/core/hooks/onboarding/useTeacherOnboarding';
 import './onboarding.css';
 import { Loader, Input, Button } from '@/ui';
@@ -9,7 +9,6 @@ export function TeacherOnboardingPage() {
     step,
     totalSteps,
     isSubmitting,
-    passwordStep,
     address,
     setAddress,
     dateInput,
@@ -45,60 +44,7 @@ export function TeacherOnboardingPage() {
         <div className="onboarding-content">
           {step === 1 && (
             <div className="step-content fade-in">
-              <h3>1. Cambiá tu Contraseña</h3>
-              <p className="text-secondary" style={{ marginBottom: '1.5rem' }}>
-                Por seguridad, debés cambiar la contraseña generada por el administrador.
-              </p>
-
-              <Input
-                label="Nueva Contraseña"
-                type={passwordStep.showNewPassword ? 'text' : 'password'}
-                value={passwordStep.newPassword}
-                onChange={(e) => passwordStep.setNewPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={passwordStep.toggleShowNewPassword}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      cursor: 'pointer',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    {passwordStep.showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                }
-              />
-              <Input
-                label="Confirmar Contraseña"
-                type={passwordStep.showConfirmPassword ? 'text' : 'password'}
-                value={passwordStep.confirmPassword}
-                onChange={(e) => passwordStep.setConfirmPassword(e.target.value)}
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={passwordStep.toggleShowConfirmPassword}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      cursor: 'pointer',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    {passwordStep.showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                }
-              />
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="step-content fade-in">
-              <h3>2. Datos Personales</h3>
+              <h3>1. Datos Personales</h3>
               <Input
                 label="Dirección"
                 type="text"
@@ -116,9 +62,9 @@ export function TeacherOnboardingPage() {
             </div>
           )}
 
-          {step === 3 && (
+          {step === 2 && (
             <div className="step-content fade-in">
-              <h3>3. Especialidades</h3>
+              <h3>2. Especialidades</h3>
               <p className="text-secondary" style={{ marginBottom: '1.5rem' }}>
                 Seleccioná las disciplinas en las que podés dictar clases.
               </p>

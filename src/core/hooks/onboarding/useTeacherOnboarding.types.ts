@@ -1,5 +1,4 @@
 import type { useDateInput } from './useDateInput';
-import type { usePasswordStep } from './usePasswordStep';
 import type { Specialty } from '@/core/types/users.types';
 
 /** The specialties list has a visible state machine: the previous behavior
@@ -12,7 +11,6 @@ export interface UseTeacherOnboardingResult {
   step: number;
   totalSteps: number;
   isSubmitting: boolean;
-  passwordStep: ReturnType<typeof usePasswordStep>;
   address: string;
   setAddress: (value: string) => void;
   dateInput: ReturnType<typeof useDateInput>;
