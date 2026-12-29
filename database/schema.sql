@@ -241,7 +241,7 @@ CREATE TABLE public.enrollments (
     reservation_date  DATE        NOT NULL DEFAULT CURRENT_DATE,
     attendance_status VARCHAR(20) CHECK (attendance_status IN ('pending', 'attended', 'absent', 'cancelled')) DEFAULT 'pending',
     plan_id           UUID        REFERENCES public.plans(id) ON DELETE SET NULL,  -- Migration 003: active plan for per-activity quota enforcement
-    -- Migration 011: drop-in (clase suelda) payment state + cancellation audit.
+    -- Migration 011: drop-in (clase suelta) payment state + cancellation audit.
     -- NULL payment_status = plan-based reservation; 'pending' = drop-in awaiting
     -- in-person payment; 'paid' = drop-in collected by the admin.
     payment_status    VARCHAR(20) CHECK (payment_status IN ('pending', 'paid')) DEFAULT NULL,
