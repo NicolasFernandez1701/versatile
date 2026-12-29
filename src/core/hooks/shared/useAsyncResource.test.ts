@@ -475,4 +475,63 @@ describe('keysEqual', () => {
     expect(keysEqual([shared], [shared])).toBe(true);
     expect(keysEqual([{ id: 1 }], [{ id: 1 }])).toBe(false);
   });
+
+  describe('refetchOnVisible', () => {
+    function fireVisibility(state: 'visible' | 'hidden') {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => state,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    afterEach(() => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'visible',
+      });
+    });
+
+    it('silently refetches when the document becomes visible again', async () => {
+      let calls = 0;
+      const { result } = renderHook(() =>
+        useAsyncResource(async () => {
+          calls += 1;
+          return calls;
+        }, []),
+      );
+
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(calls).toBe(1);
+
+      fireVisibility('hidden');
+      fireVisibility('visible');
+
+      await waitFor(() => expect(calls).toBe(2));
+      expect(result.current.data).toBe(2);
+    });
+
+    it('does not refetch when refetchOnVisible is false', async () => {
+      let calls = 0;
+      renderHook(() =>
+        useAsyncResource(
+          async () => {
+            calls += 1;
+            return calls;
+          },
+          [],
+          { refetchOnVisible: false },
+        ),
+      );
+
+      await waitFor(() => expect(calls).toBe(1));
+
+      fireVisibility('hidden');
+      fireVisibility('visible');
+
+      await new Promise((r) => setTimeout(r, 50));
+      expect(calls).toBe(1);
+    });
+  });
+
 });

@@ -1,25 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-export interface AsyncResourceOptions {
-  enabled?: boolean;
-  onError?: (error: Error) => void;
-}
-
-export interface RefetchOptions {
-  silent?: boolean;
-}
-
-export interface AsyncResourceResult<T> {
-  data: T | null;
-  loading: boolean;
-  error: Error | null;
-  refetch: (options?: RefetchOptions) => Promise<void>;
-}
-
-interface PendingRefetch {
-  resolve: () => void;
-  request: number | null;
-}
+import type { AsyncResourceOptions, AsyncResourceResult, PendingRefetch, RefetchOptions } from './useAsyncResource.types';
 
 function toError(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error(String(reason));
@@ -94,6 +74,24 @@ export function useAsyncResource<T>(
     fetcherRef.current = fetcher;
     onErrorRef.current = options?.onError;
   });
+
+  // Refetch when the app becomes visible again: the phone's cached render can
+  // be hours or days old (visibilitychange does not remount anything), so
+  // stale data on screen would lie to the user. Silent: keep-previous-data,
+  // no loader flash. Only fires when the resource is enabled and the
+  // visibility transition is hidden -> visible.
+  const refetchOnVisible = options?.refetchOnVisible ?? true;
+  useEffect(() => {
+    if (!enabled || !refetchOnVisible) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        silentRef.current = true;
+        setTrigger((value) => value + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [enabled, refetchOnVisible]);
 
   const refetch = useCallback((refetchOptions?: RefetchOptions): Promise<void> => {
     if (refetchOptions?.silent === true) {
@@ -203,3 +201,5 @@ export function useAsyncResource<T>(
 
   return { data, loading, error, refetch };
 }
+
+export type { AsyncResourceOptions, AsyncResourceResult, PendingRefetch, RefetchOptions } from './useAsyncResource.types';
