@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { isActivityAvailable, useEnrollClass, useCancelClass } from './useStudentClassesBooking';
+import {
+  CANCEL_CUTOFF_MINUTES,
+  buildClassDateTime,
+  isActivityAvailable,
+  isCancelWindowOpen,
+  useEnrollClass,
+  useCancelClass,
+} from './useStudentClassesBooking';
 import type { StudentClassLimit } from '@/core/types/dashboard.types';
 
 const mockSelfEnroll = vi.hoisted(() => vi.fn());
@@ -72,6 +79,37 @@ describe('isActivityAvailable', () => {
 
   it('returns true when activity is missing from plan limits', () => {
     expect(isActivityAvailable('crossfit', basePlanLimits)).toBe(true);
+  });
+});
+
+describe('cancel cutoff helpers', () => {
+  it('builds the class local datetime from reservation date and start time', () => {
+    const result = buildClassDateTime('2026-09-02', '19:30:00');
+
+    expect(result.getFullYear()).toBe(2026);
+    expect(result.getMonth()).toBe(8);
+    expect(result.getDate()).toBe(2);
+    expect(result.getHours()).toBe(19);
+    expect(result.getMinutes()).toBe(30);
+    expect(result.getSeconds()).toBe(0);
+  });
+
+  it('closes the cancel window when the class starts in less than the cutoff', () => {
+    const classDateTime = new Date(2026, 8, 2, 19, 0, 0);
+    const now = new Date(2026, 8, 2, 18, 45, 0);
+
+    expect(isCancelWindowOpen(classDateTime, now)).toBe(false);
+  });
+
+  it('keeps the cancel window open when the class starts beyond the cutoff', () => {
+    const classDateTime = new Date(2026, 8, 2, 19, 0, 0);
+    const now = new Date(2026, 8, 2, 18, 15, 0);
+
+    expect(isCancelWindowOpen(classDateTime, now)).toBe(true);
+  });
+
+  it('uses a 30 minute cutoff', () => {
+    expect(CANCEL_CUTOFF_MINUTES).toBe(30);
   });
 });
 
