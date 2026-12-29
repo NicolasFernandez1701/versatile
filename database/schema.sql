@@ -1818,23 +1818,9 @@ BEGIN
         RAISE EXCEPTION 'La clase ha alcanzado su capacidad máxima para esa fecha.';
     END IF;
 
-    -- Re-activate a cancelled row instead of failing on it
-    UPDATE public.enrollments
-       SET attendance_status = 'pending',
-           payment_status    = 'pending',
-           plan_id           = NULL, -- a drop-in reactivation is planless
-           cancelled_at      = NULL,
-           cancelled_by      = NULL
-     WHERE student_id       = auth.uid()
-       AND class_id         = p_class_id
-       AND reservation_date = CURRENT_DATE
-       AND attendance_status = 'cancelled'
-    RETURNING id INTO v_enrollment_id;
-
-    IF v_enrollment_id IS NOT NULL THEN
-        RETURN v_enrollment_id;
-    END IF;
-
+    -- The partial unique index permits re-booking after a cancellation: the
+    -- cancelled row stays as history and a NEW active row is created. The
+    -- cancelled row is never repurposed, so the cancellation audit survives.
     BEGIN
         INSERT INTO public.enrollments (
             studio_id, student_id, class_id, reservation_date,
@@ -1958,35 +1944,25 @@ BEGIN
     END IF;
 
     v_amount := COALESCE(p_amount, v_base_price);
-    IF v_amount IS NULL OR v_amount < 0 THEN
+    IF v_amount IS NULL OR v_amount < 0 OR v_amount <> v_amount THEN -- NaN guard
         RAISE EXCEPTION 'Monto inválido para la clase suelta';
     END IF;
 
-    -- Re-activate ONLY a cancelled reservation; any other existing row
-    -- (active plan reservation or already-paid drop-in) is a hard duplicate.
-    UPDATE public.enrollments
-       SET attendance_status = 'pending',
-           payment_status    = 'pending',
-           plan_id           = NULL, -- a drop-in reactivation is planless
-           cancelled_at      = NULL,
-           cancelled_by      = NULL
-     WHERE student_id       = p_student_id
-       AND class_id         = p_class_id
-       AND reservation_date = p_reservation_date
-       AND attendance_status = 'cancelled'
-    RETURNING id INTO v_enrollment_id;
+    -- Any existing ACTIVE row (plan reservation or drop-in) is a hard
+    -- duplicate. A previously CANCELLED row stays as history; the new booking
+    -- inserts a NEW row (the partial unique index allows it) and the
+    -- cancellation audit is never repurposed or destroyed.
+    IF EXISTS (
+        SELECT 1 FROM public.enrollments
+         WHERE student_id       = p_student_id
+           AND class_id         = p_class_id
+           AND reservation_date = p_reservation_date
+           AND attendance_status <> 'cancelled'
+    ) THEN
+        RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
+    END IF;
 
-    IF v_enrollment_id IS NULL THEN
-        IF EXISTS (
-            SELECT 1 FROM public.enrollments
-             WHERE student_id       = p_student_id
-               AND class_id         = p_class_id
-               AND reservation_date = p_reservation_date
-        ) THEN
-            RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
-        END IF;
-
-        BEGIN
+    BEGIN
             INSERT INTO public.enrollments (
                 studio_id, student_id, class_id, reservation_date,
                 attendance_status, plan_id, payment_status
@@ -2090,7 +2066,7 @@ BEGIN
     END IF;
 
     v_amount := COALESCE(p_amount, v_base_price);
-    IF v_amount IS NULL OR v_amount < 0 THEN
+    IF v_amount IS NULL OR v_amount < 0 OR v_amount <> v_amount THEN -- NaN guard
         RAISE EXCEPTION 'Monto inválido para la clase suelta';
     END IF;
 
