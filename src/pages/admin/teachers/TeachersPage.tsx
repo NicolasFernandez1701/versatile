@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { UserPlus, GraduationCap } from 'lucide-react';
 import { useUsersStore } from '@/core/store/useUsersStore';
+import { useAuthStore } from '@/core/store/useAuthStore';
 import { useAlert } from '@/ui/useAlert';
 import { useAddSelfAsTeacher } from '@/core/hooks/admin/useAddSelfAsTeacher';
 import { TeacherList } from './components/TeacherList';
 import { TeacherFormModal } from './components/TeacherFormModal';
+import { RoleManagementModal } from '@/pages/admin/students/components/RoleManagementModal';
 import { ConfirmModal } from '@/ui';
 import { getErrorMessage } from '@/core/utils/errorMessage';
 import type { UserProfile } from '@/core/types/users.types';
@@ -16,12 +18,14 @@ export function TeachersPage() {
   const loading = useUsersStore((state) => state.loading);
   const fetchTeachers = useUsersStore((state) => state.fetchTeachers);
   const deleteTeacher = useUsersStore((state) => state.deleteUser);
+  const studioId = useAuthStore((state) => state.current_studio_id);
   const { canAdd: showAddSelfAsTeacher, addSelfAsTeacher: handleAddSelfAsTeacher, isLoading: isAddingSelf } = useAddSelfAsTeacher();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState<UserProfile | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [managingTeacher, setManagingTeacher] = useState<UserProfile | null>(null);
 
   useEffect(() => {
     fetchTeachers();
@@ -88,10 +92,11 @@ export function TeachersPage() {
         />
       </div>
 
-      <TeacherList 
-        teachers={filteredTeachers} 
-        loading={loading} 
+      <TeacherList
+        teachers={filteredTeachers}
+        loading={loading}
         onDelete={handleDelete}
+        onManageRoles={(teacher) => setManagingTeacher(teacher)}
         onEdit={(teacher) => {
           setEditingTeacher(teacher);
           setIsModalOpen(true);
@@ -113,10 +118,20 @@ export function TeachersPage() {
         }}
       />
 
+      <RoleManagementModal
+        isOpen={!!managingTeacher}
+        onClose={() => setManagingTeacher(null)}
+        studioId={studioId}
+        memberId={managingTeacher?.id ?? ''}
+        memberName={managingTeacher?.full_name ?? ''}
+        onSuccess={showSuccess}
+        onError={showError}
+      />
+
       <ConfirmModal
         isOpen={!!deletingId}
         title="Desvincular Profesor"
-        message="¿Desvincular a este profesor del estudio? Sus clases quedarán sin profesor asignado y se conservará el historial de comisiones."
+        message="¿Desvincular a este profesor del estudio? Se quitarán TODOS sus roles del estudio, sus clases quedarán sin profesor asignado y se conservará el historial de comisiones."
         confirmText="Desvincular"
         isDestructive={true}
         onConfirm={confirmDelete}

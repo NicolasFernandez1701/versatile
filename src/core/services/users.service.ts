@@ -1,8 +1,9 @@
 import { supabase } from './supabase';
 import { useAuthStore } from '../store/useAuthStore';
+import type { Role } from '../types/auth.types';
 import type { UserProfile } from '../types/users.types';
 import type { Specialty } from '../types/users.types';
-import type { StudentOnboardingPayload, TeacherOnboardingPayload } from '../types/users.types';
+import type { ManageableRole, StudentOnboardingPayload, TeacherOnboardingPayload } from '../types/users.types';
 import type {
   AssignStudentPlanResult,
   UpdateMemberProfileFields,
@@ -59,6 +60,59 @@ export const usersService = {
     }
 
     return data;
+  },
+
+  /**
+   * Returns the roles the member currently holds in the studio. Read via RLS
+   * (studio members can read their studio's memberships); includes `admin`
+   * when present so the UI can render it read-only.
+   */
+  async getMemberRoles(studioId: string, userId: string): Promise<Role[]> {
+    const { data, error } = await supabase
+      .from('studio_members')
+      .select('role')
+      .eq('studio_id', studioId)
+      .eq('user_id', userId);
+
+    if (error) throw error;
+    return ((data ?? []) as { role: Role }[]).map((row) => row.role);
+  },
+
+  /**
+   * Grants a manageable role (teacher/student) to an existing member through
+   * the admin-guarded RPC. Never touches the member's other roles.
+   */
+  async addMemberRole(
+    studioId: string,
+    userId: string,
+    role: ManageableRole,
+  ): Promise<void> {
+    const { error } = await supabase.rpc('add_member_role', {
+      p_studio_id: studioId,
+      p_user_id: userId,
+      p_role: role,
+    });
+
+    if (error) throw new Error(error.message || 'No se pudo agregar el rol');
+  },
+
+  /**
+   * Revokes a single manageable role (teacher/student) from a member through
+   * the admin-guarded RPC. Teacher removal also unassigns their classes in the
+   * studio server-side; the member can never be left without roles.
+   */
+  async removeMemberRole(
+    studioId: string,
+    userId: string,
+    role: ManageableRole,
+  ): Promise<void> {
+    const { error } = await supabase.rpc('remove_member_role', {
+      p_studio_id: studioId,
+      p_user_id: userId,
+      p_role: role,
+    });
+
+    if (error) throw new Error(error.message || 'No se pudo quitar el rol');
   },
 
   /**

@@ -32,4 +32,25 @@ describe('StudentCard', () => {
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(baseProps.onPress).not.toHaveBeenCalled();
   });
+
+  it('no muestra acción de gestionar roles cuando onManageRoles no está definido', () => {
+    const { container } = render(<StudentCard {...baseProps} />);
+
+    expect(container.querySelector('[title="Gestionar roles"]')).toBeNull();
+  });
+
+  it('muestra la acción de gestionar roles y no navega a editar', () => {
+    const onManageRoles = vi.fn();
+    const { container } = render(
+      <StudentCard {...baseProps} onManageRoles={onManageRoles} />,
+    );
+
+    const manageButton = container.querySelector<HTMLButtonElement>('[title="Gestionar roles"]');
+    expect(manageButton).not.toBeNull();
+
+    fireEvent.click(manageButton as HTMLButtonElement);
+
+    expect(onManageRoles).toHaveBeenCalledTimes(1);
+    expect(baseProps.onPress).not.toHaveBeenCalled();
+  });
 });

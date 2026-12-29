@@ -57,6 +57,18 @@ vi.mock('@/ui/useAlert', () => ({
   }),
 }));
 
+vi.mock('@/core/hooks/admin/useMemberRoles', () => ({
+  useMemberRoles: () => ({
+    roles: ['teacher'],
+    loadingRoles: false,
+    pendingAction: null,
+    error: null,
+    addRole: vi.fn(),
+    removeRole: vi.fn(),
+    reloadRoles: vi.fn(),
+  }),
+}));
+
 // --- Test utilities ---
 
 const STUDIO_ID = 'studio-001';
@@ -256,5 +268,25 @@ describe('TeachersPage', () => {
       expect(mockShowError).toHaveBeenCalledWith('boom');
     });
     expect(mockDeleteUser).toHaveBeenCalledWith('t-1', 'teacher');
+  });
+
+  it('aclara en la confirmación de desvincular profesor que se quitan todos sus roles', () => {
+    setupAuthStore([{ studio_id: STUDIO_ID, studio_name: 'Studio', role: 'admin' }]);
+    setupUsersStore([TEACHER]);
+
+    const { container } = renderPage();
+    fireEvent.click(container.querySelector('button.icon-btn.text-danger')!);
+
+    expect(screen.getByText(/Se quitarán TODOS sus roles del estudio/)).toBeInTheDocument();
+  });
+
+  it('abre el modal de gestión de roles desde la acción del profesor', () => {
+    setupAuthStore([{ studio_id: STUDIO_ID, studio_name: 'Studio', role: 'admin' }]);
+    setupUsersStore([TEACHER]);
+
+    renderPage();
+    fireEvent.click(screen.getByTitle('Gestionar roles'));
+
+    expect(screen.getByRole('heading', { name: 'Gestionar roles' })).toBeInTheDocument();
   });
 });

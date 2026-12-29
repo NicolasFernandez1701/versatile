@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, UserPlus, Bookmark } from 'lucide-react';
 import { useUsersStore } from '@/core/store/useUsersStore';
+import { useAuthStore } from '@/core/store/useAuthStore';
 import { useStudentStatus } from '@/core/hooks/admin/useStudentStatus';
 import { StudentCard } from './components/StudentCard';
 import { StudentFormModal } from './components/StudentFormModal';
+import { RoleManagementModal } from './components/RoleManagementModal';
 import { ConfirmModal } from '@/ui';
 import { useAlert } from '@/ui/useAlert';
 import { getErrorMessage } from '@/core/utils/errorMessage';
@@ -15,6 +17,7 @@ export function StudentsPage() {
   const navigate = useNavigate();
   const { students, loading, fetchStudents } = useUsersStore();
   const deleteUser = useUsersStore((state) => state.deleteUser);
+  const studioId = useAuthStore((state) => state.current_studio_id);
   const { showError, showSuccess } = useAlert();
   const { getStatus } = useStudentStatus();
   const [searchTerm, setSearchTerm] = useState('');
@@ -22,6 +25,7 @@ export function StudentsPage() {
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [managingMember, setManagingMember] = useState<{ id: string; name: string } | null>(null);
 
   const confirmDelete = async () => {
     if (!deletingId || isDeleting) return;
@@ -115,6 +119,7 @@ export function StudentsPage() {
                 setIsModalOpen(true);
               }}
               onDelete={() => setDeletingId(item.id)}
+              onManageRoles={() => setManagingMember({ id: item.id, name: item.full_name })}
             />
           ))
         )}
@@ -134,10 +139,20 @@ export function StudentsPage() {
         }}
       />
 
+      <RoleManagementModal
+        isOpen={!!managingMember}
+        onClose={() => setManagingMember(null)}
+        studioId={studioId}
+        memberId={managingMember?.id ?? ''}
+        memberName={managingMember?.name ?? ''}
+        onSuccess={showSuccess}
+        onError={showError}
+      />
+
       <ConfirmModal
         isOpen={!!deletingId}
         title="Desvincular Alumno"
-        message="¿Desvincular a este alumno del estudio? Perderá el acceso a las clases del estudio y se conservará su historial."
+        message="¿Desvincular a este alumno del estudio? Se quitarán TODOS sus roles del estudio, perderá el acceso a las clases y se conservará su historial."
         confirmText="Desvincular"
         cancelText="Volver"
         isDestructive={true}

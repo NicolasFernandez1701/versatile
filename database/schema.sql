@@ -1416,6 +1416,151 @@ $$;
 REVOKE ALL ON FUNCTION public.unlink_studio_member(UUID, UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.unlink_studio_member(UUID, UUID) TO authenticated;
 
+-- add_member_role / remove_member_role (migration 012): admin-guarded per-role
+-- membership management. add inserts a teacher/student membership; remove
+-- deletes ONLY that role's row (unassigning classes on teacher removal) and
+-- refuses to leave a member without any role. The admin role is SQL-only.
+CREATE OR REPLACE FUNCTION public.add_member_role(
+    p_studio_id UUID,
+    p_user_id   UUID,
+    p_role      VARCHAR
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    -- Guard: caller must hold an admin membership in that studio
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members me
+        WHERE  me.studio_id = p_studio_id
+          AND  me.user_id   = auth.uid()
+          AND  me.role      = 'admin'
+    ) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio puede gestionar los roles de sus miembros';
+    END IF;
+
+    -- Guard: only teacher/student are manageable; admin is never grantable here
+    IF p_role IS NULL OR p_role NOT IN ('teacher', 'student') THEN
+        RAISE EXCEPTION 'Rol inválido: solo se pueden gestionar los roles teacher y student';
+    END IF;
+
+    -- Guard: the target user must currently belong to the studio
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members t
+        WHERE  t.studio_id = p_studio_id
+          AND  t.user_id   = p_user_id
+    ) THEN
+        RAISE EXCEPTION 'El usuario no es miembro de este estudio';
+    END IF;
+
+    -- UNIQUE (studio_id, user_id, role): translate the conflict into a
+    -- friendly Spanish message instead of leaking a raw constraint error.
+    BEGIN
+        INSERT INTO public.studio_members (studio_id, user_id, role)
+        VALUES (p_studio_id, p_user_id, p_role);
+    EXCEPTION WHEN unique_violation THEN
+        RAISE EXCEPTION 'El miembro ya tiene ese rol en el estudio';
+    END;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.remove_member_role(
+    p_studio_id UUID,
+    p_user_id   UUID,
+    p_role      VARCHAR
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_membership_count INTEGER;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    -- Guard: caller must hold an admin membership in that studio
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members me
+        WHERE  me.studio_id = p_studio_id
+          AND  me.user_id   = auth.uid()
+          AND  me.role      = 'admin'
+    ) THEN
+        RAISE EXCEPTION 'Solo un administrador del estudio puede gestionar los roles de sus miembros';
+    END IF;
+
+    -- Defense in depth: the admin role is never removable through this RPC
+    IF p_role = 'admin' THEN
+        RAISE EXCEPTION 'El rol de administrador no se puede quitar desde esta operación';
+    END IF;
+
+    IF p_role IS NULL OR p_role NOT IN ('teacher', 'student') THEN
+        RAISE EXCEPTION 'Rol inválido: solo se pueden gestionar los roles teacher y student';
+    END IF;
+
+    -- Serialize concurrent removals for this member so the last-role
+    -- invariant cannot be raced by two admins.
+    PERFORM 1
+      FROM public.studio_members sm
+     WHERE sm.studio_id = p_studio_id
+       AND sm.user_id   = p_user_id
+       FOR UPDATE;
+
+    -- Guard: the membership row to delete must exist
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members sm
+        WHERE  sm.studio_id = p_studio_id
+          AND  sm.user_id   = p_user_id
+          AND  sm.role      = p_role
+    ) THEN
+        RAISE EXCEPTION 'El miembro no tiene ese rol en el estudio';
+    END IF;
+
+    -- Guard: a member can never be left without roles. Full unlink stays the
+    -- existing unlink_studio_member path.
+    SELECT COUNT(*) INTO v_membership_count
+      FROM public.studio_members sm
+     WHERE sm.studio_id = p_studio_id
+       AND sm.user_id   = p_user_id;
+
+    IF v_membership_count <= 1 THEN
+        RAISE EXCEPTION 'El miembro no puede quedar sin roles en el estudio; para quitarlo por completo usá la desvinculación';
+    END IF;
+
+    -- Removing the teacher role unassigns the classes taught in this studio
+    -- (same behavior as unlink_studio_member).
+    IF p_role = 'teacher' THEN
+        UPDATE public.classes
+           SET teacher_id = NULL
+         WHERE studio_id  = p_studio_id
+           AND teacher_id = p_user_id;
+    END IF;
+
+    -- Delete ONLY this role's membership row; other roles stay intact.
+    DELETE FROM public.studio_members
+     WHERE studio_id = p_studio_id
+       AND user_id   = p_user_id
+       AND role      = p_role;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.add_member_role(UUID, UUID, VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.remove_member_role(UUID, UUID, VARCHAR) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.add_member_role(UUID, UUID, VARCHAR) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.remove_member_role(UUID, UUID, VARCHAR) TO authenticated;
+
 -- save_teacher_onboarding_details: server-derived studio_id for teacher onboarding
 -- Derives studio_id from auth_studio_ids() instead of trusting the client store,
 -- and upserts so a retried submit never hits a duplicate primary key.

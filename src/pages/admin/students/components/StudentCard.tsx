@@ -1,9 +1,9 @@
-import { User, CreditCard, ChevronRight, MessageCircle, Mail, Trash2 } from 'lucide-react';
+import { User, CreditCard, ChevronRight, MessageCircle, Mail, Trash2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/ui';
 import type { StudentCardProps } from './StudentCard.types';
 import './student-card.css';
 
-export function StudentCard({ name, plan, status, phone, email, onPress, onDelete }: StudentCardProps) {
+export function StudentCard({ name, plan, status, phone, email, onPress, onDelete, onManageRoles }: StudentCardProps) {
   const getBadgeClass = () => {
     switch (status) {
       case 'Al Día':
@@ -53,6 +53,19 @@ export function StudentCard({ name, plan, status, phone, email, onPress, onDelet
         </div>
         <div className="student-card-right">
           <div className={`status-badge ${getBadgeClass()}`}>{status}</div>
+          {onManageRoles && (
+            <Button
+              variant="icon"
+              onClick={(e) => {
+                e.stopPropagation();
+                onManageRoles();
+              }}
+              title="Gestionar roles"
+              aria-label="Gestionar roles"
+            >
+              <ShieldCheck size={18} />
+            </Button>
+          )}
           {onDelete && (
             <Button
               variant="danger"

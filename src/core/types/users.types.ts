@@ -2,6 +2,8 @@ import type { UseDateInputResult } from '@/core/hooks/onboarding/useDateInput';
 import type { PlanEntity } from './plans.types';
 import type { AppUser } from './auth.types';
 
+export type ManageableRole = 'teacher' | 'student';
+
 export interface UserProfile {
   id: string;
   full_name: string;

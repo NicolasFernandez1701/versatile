@@ -1,0 +1,106 @@
+/* Mobile-first: single column, 44px touch targets */
+.role-management {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.role-management__member {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.role-management__loading {
+  padding: 1rem 0;
+}
+
+.role-management__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.role-management__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-sm);
+  background-color: var(--background-color);
+}
+
+.role-management__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+}
+
+.role-management__label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.role-management__note,
+.role-management__hint,
+.role-management__warning {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.role-management__note {
+  color: var(--text-secondary);
+}
+
+.role-management__hint {
+  color: var(--text-secondary);
+}
+
+.role-management__warning {
+  color: var(--badge-pending-text);
+}
+
+.role-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 64px;
+  height: 44px;
+  padding: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 22px;
+  background-color: var(--surface-hover);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.role-switch__thumb {
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: var(--surface-color);
+  box-shadow: var(--shadow-sm);
+  transform: translateX(0);
+  transition: transform 0.2s;
+}
+
+.role-switch--on {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+}
+
+.role-switch--on .role-switch__thumb {
+  transform: translateX(20px);
+}
+
+.role-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

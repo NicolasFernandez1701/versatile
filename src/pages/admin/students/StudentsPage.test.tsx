@@ -35,6 +35,18 @@ vi.mock('@/ui/useAlert', () => ({
   useAlert: () => ({ showAlert: vi.fn(), showError: mockShowError, showSuccess: mockShowSuccess }),
 }));
 
+vi.mock('@/core/hooks/admin/useMemberRoles', () => ({
+  useMemberRoles: () => ({
+    roles: ['student'],
+    loadingRoles: false,
+    pendingAction: null,
+    error: null,
+    addRole: vi.fn(),
+    removeRole: vi.fn(),
+    reloadRoles: vi.fn(),
+  }),
+}));
+
 // --- Test fixtures ---
 
 const STUDENT: UserProfile = {
@@ -94,5 +106,28 @@ describe('StudentsPage - desvincular alumno', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Desvincular' }));
 
     await waitFor(() => expect(mockShowError).toHaveBeenCalled());
+  });
+
+  it('aclara en la confirmación de desvincular que se quitan todos los roles', () => {
+    renderPage();
+
+    fireEvent.click(screen.getByTitle('Desvincular del estudio'));
+
+    expect(screen.getByText(/Se quitarán TODOS sus roles del estudio/)).toBeInTheDocument();
+  });
+});
+
+describe('StudentsPage - gestionar roles', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupStore();
+  });
+
+  it('abre el modal de gestión de roles desde la acción de la tarjeta del alumno', () => {
+    renderPage();
+
+    fireEvent.click(screen.getByTitle('Gestionar roles'));
+
+    expect(screen.getByRole('heading', { name: 'Gestionar roles' })).toBeInTheDocument();
   });
 });

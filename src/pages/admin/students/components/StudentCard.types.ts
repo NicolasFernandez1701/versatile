@@ -8,4 +8,6 @@ export interface StudentCardProps {
   /** Unlinking a student from the studio is admin-only (owner rule); the card
    * only renders the action when the page provides the handler. */
   onDelete?: () => void;
+  /** Opens the per-member role management modal; only rendered when provided. */
+  onManageRoles?: () => void;
 }

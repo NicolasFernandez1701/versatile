@@ -1,32 +1,25 @@
-import { Trash2, Pencil } from 'lucide-react';
+import { Trash2, Pencil, ShieldCheck } from 'lucide-react';
 import type { UserProfile } from '@/core/types/users.types';
 import { DataTable, type Column, Button } from '@/ui';
+import type { TeacherListProps } from './TeacherList.types';
+import './TeacherList.css';
 
-interface TeacherListProps {
-  teachers: UserProfile[];
-  loading: boolean;
-  onDelete: (id: string) => void;
-  onEdit: (teacher: UserProfile) => void;
-}
-
-export function TeacherList({ teachers, loading, onDelete, onEdit }: TeacherListProps) {
+export function TeacherList({ teachers, loading, onDelete, onEdit, onManageRoles }: TeacherListProps) {
   const columns: Column<UserProfile>[] = [
     {
       key: 'name_contact',
       header: 'Nombre y Contacto',
       className: 'mobile-card-header',
       render: (teacher) => (
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', width: '100%', gap: '1rem' }}>
-          <div style={{
-            width: '42px', height: '42px', borderRadius: '50%', backgroundColor: 'var(--primary-color)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '1.2rem', flexShrink: 0, boxShadow: '0 2px 10px rgba(0,0,0,0.2)'
-          }}>
+        <div className="teacher-list-name-cell">
+          <div className="teacher-list-avatar">
             {teacher.full_name.charAt(0).toUpperCase()}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: '0.15rem' }}>
-            <div style={{ fontWeight: '700', fontSize: '1.1rem', color: 'var(--text-primary)' }}>{teacher.full_name}</div>
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', wordBreak: 'break-all' }}>{teacher.email}</div>
+          <div className="teacher-list-person">
+            <div className="teacher-list-person__name">{teacher.full_name}</div>
+            <div className="teacher-list-person__meta">{teacher.email}</div>
             {teacher.phone && teacher.phone !== '-' && (
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              <div className="teacher-list-person__meta">
                 {teacher.phone}
               </div>
             )}
@@ -38,16 +31,16 @@ export function TeacherList({ teachers, loading, onDelete, onEdit }: TeacherList
       key: 'commissions',
       header: 'Comisiones Asignadas',
       render: (teacher) => (
-        <div className="cell-flex" style={{ flexDirection: 'column', alignItems: 'flex-end', textAlign: 'right', gap: '0.25rem' }}>
+        <div className="cell-flex teacher-list-commissions">
           {teacher.classes && teacher.classes.length > 0 ? (
             teacher.classes.map((cls, idx) => (
-              <div key={idx} style={{ fontSize: '0.85rem' }}>
-                <span style={{ color: 'var(--text-secondary)', marginRight: '0.5rem' }}>{cls.activity_name}:</span>
-                <span className="text-success" style={{ fontWeight: '600' }}>{cls.teacher_commission_pct}%</span>
+              <div key={idx} className="teacher-list-commission-row">
+                <span style={{ marginRight: '0.5rem' }}>{cls.activity_name}:</span>
+                <span className="text-success">{cls.teacher_commission_pct}%</span>
               </div>
             ))
           ) : (
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Sin clases</span>
+            <span className="teacher-list-empty">Sin clases</span>
           )}
         </div>
       )
@@ -56,7 +49,15 @@ export function TeacherList({ teachers, loading, onDelete, onEdit }: TeacherList
       key: 'actions',
       header: 'Acciones',
       render: (teacher) => (
-        <div className="actions-flex" style={{ justifyContent: 'flex-end' }}>
+        <div className="actions-flex teacher-list-actions">
+          <Button
+            variant="icon"
+            onClick={() => onManageRoles(teacher)}
+            title="Gestionar roles"
+            aria-label="Gestionar roles"
+          >
+            <ShieldCheck size={18} />
+          </Button>
           <Button variant="icon" onClick={() => onEdit(teacher)}>
             <Pencil size={18} />
           </Button>

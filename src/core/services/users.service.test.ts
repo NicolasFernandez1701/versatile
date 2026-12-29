@@ -524,6 +524,134 @@ describe('usersService', () => {
   });
 
   // ────────────────────────────────────────────
+  // getMemberRoles / addMemberRole / removeMemberRole
+  // ────────────────────────────────────────────
+  describe('getMemberRoles', () => {
+    it('consulta los roles del miembro dentro del studio', async () => {
+      const chain = {
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn().mockResolvedValue({
+              data: [{ role: 'teacher' }, { role: 'student' }],
+              error: null,
+            }),
+          })),
+        })),
+      };
+      mockFrom.mockReturnValue(chain);
+
+      const result = await usersService.getMemberRoles(STUDIO_ID, 'user-001');
+
+      expect(result).toEqual(['teacher', 'student']);
+      expect(mockFrom).toHaveBeenCalledWith('studio_members');
+      expect(chain.select).toHaveBeenCalledWith('role');
+      const firstEq = chain.select.mock.results[0].value.eq;
+      expect(firstEq).toHaveBeenCalledWith('studio_id', STUDIO_ID);
+      const secondEq = firstEq.mock.results[0].value.eq;
+      expect(secondEq).toHaveBeenCalledWith('user_id', 'user-001');
+    });
+
+    it('devuelve un arreglo vacío si no hay filas', async () => {
+      mockFrom.mockReturnValue({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn().mockResolvedValue({ data: null, error: null }),
+          })),
+        })),
+      });
+
+      await expect(usersService.getMemberRoles(STUDIO_ID, 'user-001')).resolves.toEqual([]);
+    });
+
+    it('lanza error si la consulta falla', async () => {
+      mockFrom.mockReturnValue({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn().mockResolvedValue({ data: null, error: new Error('Error al obtener roles') }),
+          })),
+        })),
+      });
+
+      await expect(usersService.getMemberRoles(STUDIO_ID, 'user-001')).rejects.toThrow(
+        'Error al obtener roles',
+      );
+    });
+  });
+
+  describe('addMemberRole', () => {
+    it('llama al RPC add_member_role con studio, usuario y rol', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      await usersService.addMemberRole(STUDIO_ID, 'user-001', 'teacher');
+
+      expect(mockRpc).toHaveBeenCalledWith('add_member_role', {
+        p_studio_id: STUDIO_ID,
+        p_user_id: 'user-001',
+        p_role: 'teacher',
+      });
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('propaga el mensaje real en español del RPC cuando falla', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'El miembro ya tiene ese rol en el estudio' },
+      });
+
+      await expect(
+        usersService.addMemberRole(STUDIO_ID, 'user-001', 'student'),
+      ).rejects.toThrow('El miembro ya tiene ese rol en el estudio');
+    });
+
+    it('usa un mensaje de respaldo si el RPC falla sin mensaje', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: { message: '' } });
+
+      await expect(
+        usersService.addMemberRole(STUDIO_ID, 'user-001', 'student'),
+      ).rejects.toThrow('No se pudo agregar el rol');
+    });
+  });
+
+  describe('removeMemberRole', () => {
+    it('llama al RPC remove_member_role con studio, usuario y rol', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+
+      await usersService.removeMemberRole(STUDIO_ID, 'user-001', 'student');
+
+      expect(mockRpc).toHaveBeenCalledWith('remove_member_role', {
+        p_studio_id: STUDIO_ID,
+        p_user_id: 'user-001',
+        p_role: 'student',
+      });
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('propaga el mensaje real en español del RPC cuando falla', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: {
+          message:
+            'El miembro no puede quedar sin roles en el estudio; para quitarlo por completo usá la desvinculación',
+        },
+      });
+
+      await expect(
+        usersService.removeMemberRole(STUDIO_ID, 'user-001', 'student'),
+      ).rejects.toThrow(
+        'El miembro no puede quedar sin roles en el estudio; para quitarlo por completo usá la desvinculación',
+      );
+    });
+
+    it('usa un mensaje de respaldo si el RPC falla sin mensaje', async () => {
+      mockRpc.mockResolvedValueOnce({ data: null, error: { message: '' } });
+
+      await expect(
+        usersService.removeMemberRole(STUDIO_ID, 'user-001', 'teacher'),
+      ).rejects.toThrow('No se pudo quitar el rol');
+    });
+  });
+
+  // ────────────────────────────────────────────
   // updateMemberProfile — update_member_profile RPC
   // ────────────────────────────────────────────
   describe('updateMemberProfile', () => {
