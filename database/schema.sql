@@ -1866,14 +1866,16 @@ BEGIN
         RAISE EXCEPTION 'Access denied: sesión no válida';
     END IF;
 
-    UPDATE public.enrollments
+    -- Strictly future: a same-day reservation can only be managed by the admin
+-- (it may already have been attended or must be recorded as a debt).
+UPDATE public.enrollments
        SET attendance_status = 'cancelled',
            cancelled_at      = now(),
            cancelled_by      = auth.uid()
      WHERE id              = p_enrollment_id
        AND student_id      = auth.uid()
        AND attendance_status = 'pending'
-       AND reservation_date >= CURRENT_DATE
+       AND reservation_date > CURRENT_DATE
        AND payment_status IS DISTINCT FROM 'paid';
 
     IF NOT FOUND THEN
