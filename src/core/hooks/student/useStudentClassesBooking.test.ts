@@ -4,7 +4,8 @@ import { isActivityAvailable, useEnrollClass, useCancelClass } from './useStuden
 import type { StudentClassLimit } from '@/core/types/dashboard.types';
 
 const mockSelfEnroll = vi.hoisted(() => vi.fn());
-const mockUnenrollStudent = vi.hoisted(() => vi.fn());
+const mockSelfEnrollDropin = vi.hoisted(() => vi.fn());
+const mockSelfCancelEnrollment = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
 const mockRefresh = vi.hoisted(() => vi.fn());
@@ -12,7 +13,8 @@ const mockRefresh = vi.hoisted(() => vi.fn());
 vi.mock('@/core/services', () => ({
   enrollmentsService: {
     selfEnroll: mockSelfEnroll,
-    unenrollStudent: mockUnenrollStudent,
+    selfEnrollDropin: mockSelfEnrollDropin,
+    selfCancelEnrollment: mockSelfCancelEnrollment,
   },
 }));
 
@@ -77,6 +79,7 @@ describe('useEnrollClass', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSelfEnroll.mockResolvedValue(undefined);
+    mockSelfEnrollDropin.mockResolvedValue(undefined);
     mockRefresh.mockResolvedValue(undefined);
   });
 
@@ -133,23 +136,51 @@ describe('useEnrollClass', () => {
 
     expect(mockSelfEnroll).toHaveBeenCalledWith('class-001');
   });
+
+  it('books through self_enroll_dropin when the student has no active plan and the class has a drop-in price', async () => {
+    const { result } = renderHook(() =>
+      useEnrollClass({ studentId: 'student-001', refresh: mockRefresh, hasActivePlan: false }),
+    );
+
+    await act(async () => {
+      await result.current.enroll('class-dropin', new Date('2026-07-10'), 5000);
+    });
+
+    expect(mockSelfEnrollDropin).toHaveBeenCalledWith('class-dropin');
+    expect(mockSelfEnroll).not.toHaveBeenCalled();
+    expect(mockShowSuccess).toHaveBeenCalledWith('Reserva registrada. Pendiente de pago.');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the plan-based self_enroll path when the student has an active plan', async () => {
+    const { result } = renderHook(() =>
+      useEnrollClass({ studentId: 'student-001', refresh: mockRefresh, hasActivePlan: true }),
+    );
+
+    await act(async () => {
+      await result.current.enroll('class-001', new Date('2026-07-10'), 5000);
+    });
+
+    expect(mockSelfEnroll).toHaveBeenCalledWith('class-001');
+    expect(mockSelfEnrollDropin).not.toHaveBeenCalled();
+  });
 });
 
 describe('useCancelClass', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUnenrollStudent.mockResolvedValue(undefined);
+    mockSelfCancelEnrollment.mockResolvedValue(undefined);
     mockRefresh.mockResolvedValue(undefined);
   });
 
-  it('calls unenrollStudent with reservation id', async () => {
+  it('calls selfCancelEnrollment with reservation id', async () => {
     const { result } = renderHook(() => useCancelClass({ refresh: mockRefresh }));
 
     await act(async () => {
       await result.current.cancel('res-001');
     });
 
-    expect(mockUnenrollStudent).toHaveBeenCalledWith('res-001');
+    expect(mockSelfCancelEnrollment).toHaveBeenCalledWith('res-001');
   });
 
   it('shows success toast on success', async () => {
@@ -159,7 +190,9 @@ describe('useCancelClass', () => {
       await result.current.cancel('res-001');
     });
 
-    expect(mockShowSuccess).toHaveBeenCalledWith('Reserva cancelada. Cupo liberado.');
+    expect(mockShowSuccess).toHaveBeenCalledWith(
+      'Tu reserva fue cancelada. Te esperamos otra vez.',
+    );
   });
 
   it('calls refresh after success', async () => {
@@ -173,7 +206,7 @@ describe('useCancelClass', () => {
   });
 
   it('shows error on failure', async () => {
-    mockUnenrollStudent.mockRejectedValueOnce(new Error('No se pudo cancelar'));
+    mockSelfCancelEnrollment.mockRejectedValueOnce(new Error('No se pudo cancelar'));
 
     const { result } = renderHook(() => useCancelClass({ refresh: mockRefresh }));
 

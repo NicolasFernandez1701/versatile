@@ -12,6 +12,8 @@ const mockRawEnrollments = [
     class_id: 'cls-001',
     reservation_date: '2024-06-15',
     attendance_status: 'confirmed',
+    payment_status: 'paid',
+    cancelled_at: null,
     profiles: [
       {
         id: 'stu-001',
@@ -27,6 +29,8 @@ const mockRawEnrollments = [
     class_id: 'cls-001',
     reservation_date: '2024-06-15',
     attendance_status: 'pending',
+    payment_status: null,
+    cancelled_at: null,
     profiles: [
       {
         id: 'stu-002',
@@ -78,6 +82,8 @@ describe('attendanceService', () => {
           class_id: 'cls-001',
           reservation_date: '2024-06-15',
           attendance_status: 'confirmed',
+          payment_status: 'paid',
+          cancelled_at: null,
           created_at: '',
           profiles: {
             full_name: 'María García',
@@ -91,6 +97,8 @@ describe('attendanceService', () => {
           class_id: 'cls-001',
           reservation_date: '2024-06-15',
           attendance_status: 'pending',
+          payment_status: null,
+          cancelled_at: null,
           created_at: '',
           profiles: {
             full_name: 'Juan Pérez',
@@ -100,6 +108,44 @@ describe('attendanceService', () => {
         },
       ]);
       expect(mockFrom).toHaveBeenCalledWith('enrollments');
+    });
+
+    it('debería conservar las filas canceladas para las listas del profesor', async () => {
+      mockFrom.mockReturnValue({
+        select: vi.fn(() => ({
+          eq: vi.fn().mockResolvedValue({
+            data: [
+              {
+                id: 'enr-cancel',
+                student_id: 'stu-003',
+                class_id: 'cls-001',
+                reservation_date: '2024-06-15',
+                attendance_status: 'cancelled',
+                payment_status: 'pending',
+                cancelled_at: '2024-06-14T10:00:00Z',
+                profiles: [
+                  {
+                    id: 'stu-003',
+                    full_name: 'Ana Baja',
+                    phone: '111',
+                    email: 'ana@test.com',
+                  },
+                ],
+              },
+            ],
+            error: null,
+          }),
+        })),
+      });
+
+      const result = await attendanceService.getClassEnrollments('cls-001');
+
+      expect(result[0]).toMatchObject({
+        id: 'enr-cancel',
+        attendance_status: 'cancelled',
+        payment_status: 'pending',
+        cancelled_at: '2024-06-14T10:00:00Z',
+      });
     });
 
     it('debería lanzar error si la consulta falla', async () => {
@@ -242,6 +288,7 @@ describe('attendanceService', () => {
         class_id: 'cls-001',
         reservation_date: '2024-06-15',
         attendance_status: 'attended',
+        payment_status: 'pending',
       },
     ];
 
@@ -260,6 +307,7 @@ describe('attendanceService', () => {
         enrollment_id: 'enr-001',
         date: '2024-06-15',
         status: 'present',
+        payment_status: 'pending',
         enrollments: {
           student_id: 'stu-001',
           class_id: 'cls-001',

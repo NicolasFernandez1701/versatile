@@ -96,7 +96,10 @@ vi.mock('../utils/quotaTracker', () => ({
 
 vi.mock('../store/useAuthStore', () => ({
   useAuthStore: {
-    getState: vi.fn(() => ({ current_studio_id: 'studio-001' })),
+    getState: vi.fn(() => ({
+      current_studio_id: 'studio-001',
+      user: { id: 'admin-001' },
+    })),
   },
 }));
 
@@ -533,46 +536,101 @@ describe('enrollmentsService', () => {
   });
 
   // ────────────────────────────────────────────
-  // unenrollStudent
+  // selfEnrollDropin — self_enroll_dropin RPC (migration 011)
+  // ────────────────────────────────────────────
+  describe('selfEnrollDropin', () => {
+    it('debería reservar una clase suelta vía RPC con el class_id', async () => {
+      mockRpc.mockResolvedValue({ data: 'enr-dropin', error: null });
+
+      await enrollmentsService.selfEnrollDropin('cls-001');
+
+      expect(mockRpc).toHaveBeenCalledWith('self_enroll_dropin', { p_class_id: 'cls-001' });
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('debería propagar el mensaje real del RPC cuando la clase requiere plan', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'Esta clase no se vende por separado: requiere plan' },
+      });
+
+      await expect(enrollmentsService.selfEnrollDropin('cls-001')).rejects.toThrow(
+        'Esta clase no se vende por separado: requiere plan'
+      );
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // selfCancelEnrollment — self_cancel_enrollment RPC (migration 011)
+  // ────────────────────────────────────────────
+  describe('selfCancelEnrollment', () => {
+    it('debería cancelar la reserva vía RPC con el enrollment id', async () => {
+      mockRpc.mockResolvedValue({ data: null, error: null });
+
+      await enrollmentsService.selfCancelEnrollment('enr-001');
+
+      expect(mockRpc).toHaveBeenCalledWith('self_cancel_enrollment', {
+        p_enrollment_id: 'enr-001',
+      });
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('debería propagar el mensaje real del RPC cuando no se cancela', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'No se canceló ninguna inscripción (no existe o no es tuya)' },
+      });
+
+      await expect(enrollmentsService.selfCancelEnrollment('enr-001')).rejects.toThrow(
+        'No se canceló ninguna inscripción (no existe o no es tuya)'
+      );
+    });
+  });
+
+  // ────────────────────────────────────────────
+  // unenrollStudent — logical cancellation UPDATE
   // ────────────────────────────────────────────
   describe('unenrollStudent', () => {
-    it('debería eliminar una inscripción', async () => {
-      mockFrom.mockReturnValue({
-        delete: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            select: vi.fn().mockResolvedValue({ data: [{ id: 'enr-001' }], error: null }),
-          })),
-        })),
-      });
+    function mockLogicalCancel(data: unknown, error: unknown = null) {
+      const select = vi.fn().mockResolvedValue({ data, error });
+      const neq = vi.fn(() => ({ select }));
+      const eq = vi.fn(() => ({ neq }));
+      const update = vi.fn(() => ({ eq }));
+      mockFrom.mockReturnValue({ update });
+      return { update, eq, neq, select };
+    }
+
+    it('debería cancelar lógicamente la inscripción sin borrar la fila', async () => {
+      const chain = mockLogicalCancel([{ id: 'enr-001' }]);
 
       await enrollmentsService.unenrollStudent('enr-001');
 
       expect(mockFrom).toHaveBeenCalledWith('enrollments');
+      expect(chain.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attendance_status: 'cancelled',
+          cancelled_by: 'admin-001',
+          cancelled_at: expect.any(String),
+        }),
+      );
+      expect(chain.eq).toHaveBeenCalledWith('id', 'enr-001');
+      expect(chain.neq).toHaveBeenCalledWith('attendance_status', 'cancelled');
+      expect(chain.select).toHaveBeenCalledWith('id');
     });
 
     it('debería lanzar error si falla', async () => {
-      mockFrom.mockReturnValue({
-        delete: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            select: vi.fn().mockResolvedValue({ data: null, error: new Error('Error al eliminar inscripción') }),
-          })),
-        })),
-      });
-
-      await expect(enrollmentsService.unenrollStudent('enr-999')).rejects.toThrow('Error al eliminar inscripción');
-    });
-
-    it('debería lanzar error cuando la RLS filtra el delete (0 filas afectadas)', async () => {
-      mockFrom.mockReturnValue({
-        delete: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            select: vi.fn().mockResolvedValue({ data: [], error: null }),
-          })),
-        })),
-      });
+      mockLogicalCancel(null, new Error('Error al cancelar inscripción'));
 
       await expect(enrollmentsService.unenrollStudent('enr-999')).rejects.toThrow(
-        'No se canceló ninguna inscripción (permisos insuficientes o ya no existe)'
+        'Error al cancelar inscripción',
+      );
+    });
+
+    it('debería lanzar error cuando la RLS filtra el update (0 filas afectadas)', async () => {
+      mockLogicalCancel([]);
+
+      await expect(enrollmentsService.unenrollStudent('enr-999')).rejects.toThrow(
+        'No se canceló ninguna inscripción (permisos insuficientes o ya no existe)',
       );
     });
   });

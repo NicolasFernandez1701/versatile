@@ -28,6 +28,17 @@ export const enrollmentsService = {
     if (error) throw new Error(error.message || 'No se pudo inscribir en la clase');
   },
 
+  /**
+   * Books a single drop-in class for the calling student. The RPC enforces the
+   * studio membership, drop-in price (classes.base_price), date and capacity
+   * server-side, and creates the reservation with payment_status='pending'.
+   */
+  async selfEnrollDropin(classId: string): Promise<void> {
+    const { error } = await supabase.rpc('self_enroll_dropin', { p_class_id: classId });
+
+    if (error) throw new Error(error.message || 'No se pudo reservar la clase suelta');
+  },
+
   async enrollStudent(studentId: string, classId: string, reservationDate: string): Promise<void> {
     // 0. Validar período de gracia: días 1-10 permiten inscripción sin pago del mes actual
     const today = new Date();
@@ -121,11 +132,39 @@ export const enrollmentsService = {
     }
   },
 
+  /**
+   * Student self-cancellation (logical): keeps the row as cancelled so the
+   * teacher can list drop-outs. The RPC enforces ownership and sets
+   * cancelled_at/cancelled_by from auth.uid().
+   */
+  async selfCancelEnrollment(enrollmentId: string): Promise<void> {
+    const { error } = await supabase.rpc('self_cancel_enrollment', {
+      p_enrollment_id: enrollmentId,
+    });
+
+    if (error) throw new Error(error.message || 'No se pudo cancelar la reserva');
+  },
+
+  /**
+   * Admin cancellation (logical): updates the row to cancelled instead of
+   * deleting it, freeing the spot while preserving attendance history.
+   */
   async unenrollStudent(id: string): Promise<void> {
-    const { data, error } = await supabase.from('enrollments').delete().eq('id', id).select('id');
+    const userId = useAuthStore.getState().user?.id ?? null;
+    const { data, error } = await supabase
+      .from('enrollments')
+      .update({
+        attendance_status: 'cancelled',
+        cancelled_at: new Date().toISOString(),
+        cancelled_by: userId,
+      })
+      .eq('id', id)
+      .neq('attendance_status', 'cancelled')
+      .select('id');
+
     if (error) throw error;
 
-    // RLS blocks are silent; never report success when nothing was deleted.
+    // RLS blocks are silent; never report success when nothing was updated.
     if (!data || data.length === 0) {
       throw new Error('No se canceló ninguna inscripción (permisos insuficientes o ya no existe)');
     }

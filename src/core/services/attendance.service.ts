@@ -29,6 +29,8 @@ export const attendanceService = {
         class_id,
         reservation_date,
         attendance_status,
+        payment_status,
+        cancelled_at,
         profiles (
           id,
           full_name,
@@ -47,6 +49,8 @@ export const attendanceService = {
       class_id: enr.class_id,
       reservation_date: enr.reservation_date,
       attendance_status: enr.attendance_status,
+      payment_status: enr.payment_status ?? null,
+      cancelled_at: enr.cancelled_at ?? null,
       created_at: '',
       profiles: enr.profiles?.[0]
         ? {
@@ -124,7 +128,8 @@ export const attendanceService = {
         student_id,
         class_id,
         reservation_date,
-        attendance_status
+        attendance_status,
+        payment_status
       `
       )
       .eq('student_id', studentId);
@@ -136,6 +141,7 @@ export const attendanceService = {
       enrollment_id: enr.id,
       date: enr.reservation_date,
       status: mapAttendanceStatus(enr.attendance_status),
+      payment_status: enr.payment_status ?? null,
       enrollments: {
         student_id: enr.student_id,
         class_id: enr.class_id

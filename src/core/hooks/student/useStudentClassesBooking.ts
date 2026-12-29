@@ -22,26 +22,32 @@ export function isActivityAvailable(
   return true;
 }
 
-export function useEnrollClass({ refresh }: UseEnrollClassParams) {
+export function useEnrollClass({ refresh, hasActivePlan = true }: UseEnrollClassParams) {
   const { showSuccess, showError } = useAlert();
 
   const enroll = useCallback(
-    async (classId: string, classDate: Date) => {
-      // Kept for caller compatibility; self_enroll derives the date server-side.
+    async (classId: string, classDate: Date, basePrice?: number) => {
+      // Kept for caller compatibility; both RPCs derive the date server-side.
       void classDate;
+      const isDropin = hasActivePlan === false && (basePrice ?? 0) > 0;
       try {
-        // Migration 010: student self-booking must go through self_enroll RPC
-        // (direct INSERT is denied by RLS; studio, student and date are derived
-        // server-side).
-        await enrollmentsService.selfEnroll(classId);
-        showSuccess('¡Lugar reservado con éxito!');
+        if (isDropin) {
+          await enrollmentsService.selfEnrollDropin(classId);
+          showSuccess('Reserva registrada. Pendiente de pago.');
+        } else {
+          // Migration 010: student self-booking goes through self_enroll RPC
+          // (direct INSERT is denied by RLS; studio, student and date are derived
+          // server-side).
+          await enrollmentsService.selfEnroll(classId);
+          showSuccess('¡Lugar reservado con éxito!');
+        }
         await refresh();
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : 'Error desconocido';
         showError(message);
       }
     },
-    [refresh, showSuccess, showError],
+    [refresh, hasActivePlan, showSuccess, showError],
   );
 
   return { enroll };
@@ -53,8 +59,8 @@ export function useCancelClass({ refresh }: { refresh: EnrollmentRefreshFn }) {
   const cancel = useCallback(
     async (reservationId: string) => {
       try {
-        await enrollmentsService.unenrollStudent(reservationId);
-        showSuccess('Reserva cancelada. Cupo liberado.');
+        await enrollmentsService.selfCancelEnrollment(reservationId);
+        showSuccess('Tu reserva fue cancelada. Te esperamos otra vez.');
         await refresh();
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : 'Error desconocido';

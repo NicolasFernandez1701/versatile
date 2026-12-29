@@ -1,10 +1,12 @@
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/core/store/useAuthStore';
-import { Loader, Button } from '@/ui';
+import { Loader, Button, ConfirmModal } from '@/ui';
 import { Clock, CheckCircle, XCircle } from 'lucide-react';
 import { useStudentClassesData } from '@/core/hooks/student/useStudentClassesData';
 import { useEnrollClass, useCancelClass, isActivityAvailable } from '@/core/hooks/student/useStudentClassesBooking';
+import { formatCurrency } from '@/core/utils/formatCurrency';
 import type { ClassEntity } from '@/core/types/classes.types';
+import './StudentClassesPage.css';
 
 const DAYS_MAP: Record<number, string> = {
   0: 'Domingo',
@@ -15,6 +17,11 @@ const DAYS_MAP: Record<number, string> = {
   5: 'Viernes',
   6: 'Sábado',
 };
+
+// Keep the drop-in price compact on mobile (Intl inserts a space after $).
+function formatDropinPrice(value: number): string {
+  return formatCurrency(value).replace(/\s/g, '');
+}
 
 export function StudentClassesPage() {
   const { user } = useAuthStore();
@@ -41,8 +48,22 @@ export function StudentClassesPage() {
   });
 
   const { loading, classesList, reservations, planLimits, loadData } = useStudentClassesData(weekDates);
-  const { enroll } = useEnrollClass({ studentId: user?.id, refresh: loadData });
+  const hasActivePlan =
+    planLimits.limit > 0 || Object.keys(planLimits.perActivity).length > 0;
+  const { enroll } = useEnrollClass({ studentId: user?.id, refresh: loadData, hasActivePlan });
   const { cancel } = useCancelClass({ refresh: loadData });
+  const [reservationToCancel, setReservationToCancel] = useState<{
+    id: string;
+    activityName: string;
+    dayName: string;
+  } | null>(null);
+
+  const confirmCancel = async () => {
+    if (!reservationToCancel) return;
+    const target = reservationToCancel;
+    await cancel(target.id);
+    setReservationToCancel(null);
+  };
 
   const classesByDay = useMemo<Record<number, ClassEntity[]>>(() => {
     const grouped: Record<number, ClassEntity[]> = {
@@ -203,6 +224,11 @@ export function StudentClassesPage() {
                             <Clock size={16} /> {cls.start_time.substring(0, 5)} hs -{' '}
                             {cls.end_time.substring(0, 5)} hs
                           </p>
+                          {!hasActivePlan && cls.base_price > 0 && (
+                            <p className="student-dropin-price">
+                              Clase suelta: {formatDropinPrice(cls.base_price)}
+                            </p>
+                          )}
                         </div>
 
                         <div>
@@ -229,32 +255,60 @@ export function StudentClassesPage() {
                               )}
                             </span>
                           ) : reservation ? (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                              <span
-                                style={{
-                                  color: 'var(--success-color)',
-                                  fontWeight: 600,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '0.5rem',
-                                }}
-                              >
-                                <CheckCircle size={18} /> Reservado
-                              </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                              {reservation.payment_status === 'pending' ? (
+                                <span className="student-payment-badge student-payment-badge--pending">
+                                  Pendiente de pago
+                                </span>
+                              ) : reservation.payment_status === 'paid' ? (
+                                <span className="student-payment-badge student-payment-badge--paid">
+                                  Pagada
+                                </span>
+                              ) : (
+                                <span
+                                  style={{
+                                    color: 'var(--success-color)',
+                                    fontWeight: 600,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.5rem',
+                                  }}
+                                >
+                                  <CheckCircle size={18} /> Reservado
+                                </span>
+                              )}
                               <Button
-                                variant="danger"
-                                onClick={() => cancel(reservation.id)}
+                                variant="secondary"
+                                className="student-cancel-btn"
+                                onClick={() =>
+                                  setReservationToCancel({
+                                    id: reservation.id,
+                                    activityName: cls.activity_name,
+                                    dayName: DAYS_MAP[cls.day_of_week],
+                                  })
+                                }
                               >
-                                Cancelar
+                                Cancelar reserva
                               </Button>
                             </div>
-                          ) : (
+                          ) : hasActivePlan ? (
                             <Button
                               variant="primary"
                               onClick={() => enroll(cls.id, classDate)}
                               disabled={!isActivityAvailable(cls.activity_name, planLimits)}
                             >
                               Reservar Lugar
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="primary"
+                              className="student-reserve-btn"
+                              onClick={() => enroll(cls.id, classDate, cls.base_price)}
+                              disabled={cls.base_price <= 0}
+                            >
+                              {cls.base_price > 0
+                                ? `Reservar ${formatDropinPrice(cls.base_price)} — clase suelta`
+                                : 'Requiere plan'}
                             </Button>
                           )}
                         </div>
@@ -267,6 +321,21 @@ export function StudentClassesPage() {
           })}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={!!reservationToCancel}
+        title="Cancelar Reserva"
+        message={
+          reservationToCancel
+            ? `¿Querés cancelar tu lugar en ${reservationToCancel.activityName} el ${reservationToCancel.dayName}? Se libera tu cupo.`
+            : ''
+        }
+        confirmText="Sí, cancelar"
+        cancelText="Volver"
+        isDestructive={true}
+        onConfirm={confirmCancel}
+        onCancel={() => setReservationToCancel(null)}
+      />
     </div>
   );
 }

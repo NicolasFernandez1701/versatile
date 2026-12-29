@@ -11,12 +11,16 @@ export type AttendanceStatus = 'pending' | 'attended' | 'absent' | 'cancelled';
 /** Per-record optimistic status overrides kept before the RPC refresh. */
 export type AttendanceStatusOverrideMap = Record<string, 'present' | 'absent'>;
 
+export type PaymentStatus = 'pending' | 'paid' | null;
+
 export interface EnrollmentRow {
   id: string;
   student_id: string;
   class_id: string;
   reservation_date: string;
   attendance_status: AttendanceStatus;
+  payment_status?: PaymentStatus;
+  cancelled_at?: string | null;
   profiles?: {
     id: string;
     full_name: string;
@@ -30,6 +34,7 @@ export interface AttendanceRecord {
   enrollment_id: string; // Will also map to enrollment id for backwards compatibility
   date: string;
   status: 'present' | 'absent' | 'confirmed' | 'cancelled' | 'pending';
+  payment_status?: PaymentStatus;
   enrollments?: {
     student_id: string;
     class_id: string;
