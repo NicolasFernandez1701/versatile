@@ -30,12 +30,12 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+
+BEGIN
     -- Serialize membership changes for this (studio, user) pair: races
     -- between add_member_role, remove_member_role and unlink_studio_member
     -- could re-grant roles to a just-unlinked user.
     PERFORM pg_advisory_xact_lock(hashtextextended('studio-member:' || p_studio_id::text || ':' || p_user_id::text, 0));
-
-BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Access denied: sesión no válida';
     END IF;
@@ -92,13 +92,12 @@ SET search_path = public
 AS $$
 DECLARE
     v_membership_count INTEGER;
-    -- Same serialization: see add_member_role.
+
+BEGIN
     -- Serialize membership changes for this (studio, user) pair: races
     -- between add_member_role, remove_member_role and unlink_studio_member
     -- could re-grant roles to a just-unlinked user.
     PERFORM pg_advisory_xact_lock(hashtextextended('studio-member:' || p_studio_id::text || ':' || p_user_id::text, 0));
-
-BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Access denied: sesión no válida';
     END IF;
