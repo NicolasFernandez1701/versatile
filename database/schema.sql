@@ -241,11 +241,21 @@ CREATE TABLE public.enrollments (
     reservation_date  DATE        NOT NULL DEFAULT CURRENT_DATE,
     attendance_status VARCHAR(20) CHECK (attendance_status IN ('pending', 'attended', 'absent', 'cancelled')) DEFAULT 'pending',
     plan_id           UUID        REFERENCES public.plans(id) ON DELETE SET NULL,  -- Migration 003: active plan for per-activity quota enforcement
-    created_at        TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-
-    -- A student cannot enroll twice in the same class on the same day
-    UNIQUE (student_id, class_id, reservation_date)
+    -- Migration 011: drop-in (clase suelda) payment state + cancellation audit.
+    -- NULL payment_status = plan-based reservation; 'pending' = drop-in awaiting
+    -- in-person payment; 'paid' = drop-in collected by the admin.
+    payment_status    VARCHAR(20) CHECK (payment_status IN ('pending', 'paid')) DEFAULT NULL,
+    cancelled_at      TIMESTAMPTZ,                     -- Migration 011: logical cancellation keeps the row
+    cancelled_by      UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
+
+-- Migration 011: one ACTIVE row per (student, class, date); cancelled rows are
+-- kept as history and do not block re-booking (partial unique index, same
+-- pattern as idx_studio_invitations_unique_unconsumed).
+CREATE UNIQUE INDEX IF NOT EXISTS idx_enrollments_active_unique
+    ON public.enrollments (student_id, class_id, reservation_date)
+    WHERE attendance_status <> 'cancelled';
 
 -- Migration 003: quota queries filter by student + date
 CREATE INDEX IF NOT EXISTS idx_enrollments_student_date
@@ -259,10 +269,11 @@ CREATE TABLE public.payments (
     studio_id        UUID           NOT NULL REFERENCES public.studios(id) ON DELETE CASCADE,
     student_id       UUID           NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     plan_id          UUID           REFERENCES public.plans(id) ON DELETE SET NULL,  -- Link to original plan
+    enrollment_id    UUID           REFERENCES public.enrollments(id) ON DELETE SET NULL,  -- Migration 011: drop-in payments link their reservation
 
     amount           NUMERIC(10, 2) NOT NULL,             -- Final charged amount (what actually enters the studio)
     payment_date     DATE           NOT NULL DEFAULT CURRENT_DATE,
-    expiration_date  DATE           NOT NULL,
+    expiration_date  DATE,                                -- Migration 011: nullable — a drop-in payment has no plan period
     plan_details     VARCHAR(255),                        -- Readable historical copy (e.g. "Premium - $80000")
 
     -- Financial audit fields
@@ -977,6 +988,10 @@ CREATE POLICY enrollments_admin_delete ON public.enrollments
 -- self INSERT is replaced by the SECURITY DEFINER RPC self_enroll(p_class_id)
 -- (migration 010, section 17), which derives studio_id from the class, forces
 -- attendance_status = 'pending' and plan_id = NULL, and rejects duplicates.
+-- Migration 011: self-cancellation is logical through the SECURITY DEFINER RPC
+-- self_cancel_enrollment(p_enrollment_id) — it keeps the row (cancelled) so the
+-- teacher can list who dropped; the DELETE policy above remains admin-only in
+-- practice (the app no longer issues student DELETEs).
 -- Admin policies above remain in force (admin keeps full control, e.g. freeing
 -- the spot of an absent student).
 CREATE POLICY enrollments_self_delete ON public.enrollments
@@ -1730,6 +1745,378 @@ $$;
 
 REVOKE ALL ON FUNCTION public.self_enroll(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.self_enroll(UUID) TO authenticated;
+
+-- ==========================================================
+-- 17b. DROP-IN MONETIZATION (migration 011)
+-- Class suelta: planless students book a single class (payment
+-- collected in person); admin sells/collects; cancellations are
+-- logical and listed to the teacher.
+-- ==========================================================
+
+-- ----------------------------------------------------------------
+-- 4. HELPER: active-capacity guard (server-side, replaces the app-level
+--    check for drop-in booking)
+-- ----------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.class_has_capacity(
+    p_class_id UUID,
+    p_reservation_date DATE
+) RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT COALESCE(
+        (SELECT c.capacity FROM public.classes c WHERE c.id = p_class_id), 0
+    ) > (
+        SELECT COUNT(*)
+        FROM   public.enrollments e
+        WHERE  e.class_id         = p_class_id
+          AND  e.reservation_date = p_reservation_date
+          AND  e.attendance_status <> 'cancelled'
+    );
+$$;
+
+-- ----------------------------------------------------------------
+-- 5. STUDENT: self book a drop-in class (no plan required)
+-- ----------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.self_enroll_dropin(p_class_id UUID)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_studio_id UUID;
+    v_base_price NUMERIC(10,2);
+    v_enrollment_id UUID;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    -- Class exists; its studio is the source of truth; drop-in must be priced
+    SELECT c.studio_id, c.base_price INTO v_studio_id, v_base_price
+      FROM public.classes c
+     WHERE c.id = p_class_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'La clase no existe';
+    END IF;
+
+    IF v_base_price IS NULL OR v_base_price <= 0 THEN
+        RAISE EXCEPTION 'Esta clase no se vende por separado: requiere plan';
+    END IF;
+
+    -- Guard: caller holds a student membership in the class's studio
+    IF NOT EXISTS (
+        SELECT 1 FROM public.studio_members sm
+        WHERE sm.studio_id = v_studio_id
+          AND sm.user_id   = auth.uid()
+          AND sm.role      = 'student'
+    ) THEN
+        RAISE EXCEPTION 'Solo un alumno del estudio puede inscribirse en esta clase';
+    END IF;
+
+    -- Guard: capacity, server-side (cancelled rows do not occupy a spot)
+    IF NOT public.class_has_capacity(p_class_id, CURRENT_DATE) THEN
+        RAISE EXCEPTION 'La clase ha alcanzado su capacidad máxima para esa fecha.';
+    END IF;
+
+    -- Re-activate a cancelled row instead of failing on it
+    UPDATE public.enrollments
+       SET attendance_status = 'pending',
+           payment_status    = 'pending',
+           cancelled_at      = NULL,
+           cancelled_by      = NULL
+     WHERE student_id       = auth.uid()
+       AND class_id         = p_class_id
+       AND reservation_date = CURRENT_DATE
+       AND attendance_status = 'cancelled'
+    RETURNING id INTO v_enrollment_id;
+
+    IF v_enrollment_id IS NOT NULL THEN
+        RETURN v_enrollment_id;
+    END IF;
+
+    BEGIN
+        INSERT INTO public.enrollments (
+            studio_id, student_id, class_id, reservation_date,
+            attendance_status, plan_id, payment_status
+        ) VALUES (
+            v_studio_id, auth.uid(), p_class_id, CURRENT_DATE,
+            'pending', NULL, 'pending'
+        )
+        RETURNING id INTO v_enrollment_id;
+    EXCEPTION WHEN unique_violation THEN
+        RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
+    END;
+
+    RETURN v_enrollment_id;
+END;
+$$;
+
+-- ----------------------------------------------------------------
+-- 6. STUDENT: logical self-cancellation (keeps the row for the teacher)
+-- ----------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.self_cancel_enrollment(p_enrollment_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    UPDATE public.enrollments
+       SET attendance_status = 'cancelled',
+           cancelled_at      = now(),
+           cancelled_by      = auth.uid()
+     WHERE id         = p_enrollment_id
+       AND student_id = auth.uid()
+       AND attendance_status <> 'cancelled';
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No se canceló ninguna inscripción (no existe o no es tuya)';
+    END IF;
+END;
+$$;
+
+-- ----------------------------------------------------------------
+-- 7. ADMIN: sell a drop-in class (create/complete reservation + payment in
+--    one transaction). Price defaults to the class drop-in price.
+-- ----------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.sell_dropin(
+    p_student_id      UUID,
+    p_class_id        UUID,
+    p_reservation_date DATE,
+    p_amount          NUMERIC(10,2) DEFAULT NULL,
+    p_method          VARCHAR(20) DEFAULT 'efectivo'
+)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_studio_id UUID;
+    v_base_price NUMERIC(10,2);
+    v_activity_name VARCHAR;
+    v_amount NUMERIC(10,2);
+    v_enrollment_id UUID;
+    v_payment_id UUID;
+    v_caller_is_admin BOOLEAN;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    SELECT c.studio_id, c.base_price, c.activity_name
+      INTO v_studio_id, v_base_price, v_activity_name
+      FROM public.classes c
+     WHERE c.id = p_class_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'La clase no existe';
+    END IF;
+
+    -- Guard: caller is an admin of the class's studio
+    SELECT EXISTS (
+        SELECT 1 FROM public.studio_members sm
+        WHERE sm.studio_id = v_studio_id
+          AND sm.user_id   = auth.uid()
+          AND sm.role      = 'admin'
+    ) INTO v_caller_is_admin;
+
+    IF NOT v_caller_is_admin THEN
+        RAISE EXCEPTION 'Access denied: only a studio admin can sell drop-in classes';
+    END IF;
+
+    -- Guard: the buyer holds a membership (student) in that studio
+    IF NOT EXISTS (
+        SELECT 1 FROM public.studio_members sm
+        WHERE sm.studio_id = v_studio_id
+          AND sm.user_id   = p_student_id
+          AND sm.role      = 'student'
+    ) THEN
+        RAISE EXCEPTION 'El alumno no pertenece a este estudio';
+    END IF;
+
+    IF p_reservation_date IS NULL THEN
+        RAISE EXCEPTION 'Se requiere la fecha de la clase';
+    END IF;
+
+    -- Guard: capacity, server-side
+    IF NOT public.class_has_capacity(p_class_id, p_reservation_date) THEN
+        RAISE EXCEPTION 'La clase ha alcanzado su capacidad máxima para esa fecha.';
+    END IF;
+
+    v_amount := COALESCE(p_amount, v_base_price);
+    IF v_amount IS NULL OR v_amount < 0 THEN
+        RAISE EXCEPTION 'Monto inválido para la clase suelta';
+    END IF;
+
+    -- Create or re-activate the reservation, then mark it paid
+    UPDATE public.enrollments
+       SET attendance_status = 'pending',
+           payment_status    = 'pending',
+           cancelled_at      = NULL,
+           cancelled_by      = NULL
+     WHERE student_id       = p_student_id
+       AND class_id         = p_class_id
+       AND reservation_date = p_reservation_date
+       AND attendance_status = 'cancelled'
+    RETURNING id INTO v_enrollment_id;
+
+    IF v_enrollment_id IS NULL THEN
+        BEGIN
+            INSERT INTO public.enrollments (
+                studio_id, student_id, class_id, reservation_date,
+                attendance_status, plan_id, payment_status
+            ) VALUES (
+                v_studio_id, p_student_id, p_class_id, p_reservation_date,
+                'pending', NULL, 'pending'
+            )
+            RETURNING id INTO v_enrollment_id;
+        EXCEPTION WHEN unique_violation THEN
+            SELECT id INTO v_enrollment_id
+              FROM public.enrollments
+             WHERE student_id       = p_student_id
+               AND class_id         = p_class_id
+               AND reservation_date = p_reservation_date;
+            IF v_enrollment_id IS NULL THEN
+                RAISE EXCEPTION 'Ya existe una reserva para ese alumno en esa clase y fecha';
+            END IF;
+        END;
+    END IF;
+
+    -- Payment row (expiration NULL: a drop-in has no plan period)
+    INSERT INTO public.payments (
+        studio_id, student_id, enrollment_id, plan_id,
+        amount, payment_date, expiration_date,
+        plan_details, payment_method,
+        original_amount, discount_applied, surcharge_applied,
+        late_payment, late_fee_applied, is_first_payment
+    ) VALUES (
+        v_studio_id, p_student_id, v_enrollment_id, NULL,
+        v_amount, CURRENT_DATE, NULL,
+        'Clase suelta - ' || COALESCE(v_activity_name, 'clase'), p_method,
+        COALESCE(v_base_price, v_amount), 0.00, 0.00,
+        false, false, false
+    )
+    RETURNING id INTO v_payment_id;
+
+    UPDATE public.enrollments
+       SET payment_status = 'paid'
+     WHERE id = v_enrollment_id;
+
+    RETURN v_enrollment_id;
+END;
+$$;
+
+-- ----------------------------------------------------------------
+-- 8. ADMIN: collect a pending drop-in reservation
+-- ----------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.record_dropin_payment(
+    p_enrollment_id UUID,
+    p_amount        NUMERIC(10,2) DEFAULT NULL,
+    p_method        VARCHAR(20) DEFAULT 'efectivo'
+)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_studio_id UUID;
+    v_student_id UUID;
+    v_class_id UUID;
+    v_reservation_date DATE;
+    v_base_price NUMERIC(10,2);
+    v_activity_name VARCHAR;
+    v_amount NUMERIC(10,2);
+    v_payment_id UUID;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    SELECT e.studio_id, e.student_id, e.class_id, e.reservation_date,
+           c.base_price, c.activity_name
+      INTO v_studio_id, v_student_id, v_class_id, v_reservation_date,
+           v_base_price, v_activity_name
+      FROM public.enrollments e
+      JOIN public.classes c ON c.id = e.class_id
+     WHERE e.id = p_enrollment_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'La reserva no existe';
+    END IF;
+
+    -- Guard: caller is an admin of the studio
+    IF NOT EXISTS (
+        SELECT 1 FROM public.studio_members sm
+        WHERE sm.studio_id = v_studio_id
+          AND sm.user_id   = auth.uid()
+          AND sm.role      = 'admin'
+    ) THEN
+        RAISE EXCEPTION 'Access denied: only a studio admin can record drop-in payments';
+    END IF;
+
+    -- Guard: the reservation must be an unpaid drop-in
+    IF NOT EXISTS (
+        SELECT 1 FROM public.enrollments e
+        WHERE e.id = p_enrollment_id
+          AND e.payment_status = 'pending'
+          AND e.plan_id IS NULL
+          AND e.attendance_status <> 'cancelled'
+    ) THEN
+        RAISE EXCEPTION 'La reserva no está pendiente de pago (ya está pagada, es de plan o está cancelada)';
+    END IF;
+
+    v_amount := COALESCE(p_amount, v_base_price);
+    IF v_amount IS NULL OR v_amount < 0 THEN
+        RAISE EXCEPTION 'Monto inválido para la clase suelta';
+    END IF;
+
+    INSERT INTO public.payments (
+        studio_id, student_id, enrollment_id, plan_id,
+        amount, payment_date, expiration_date,
+        plan_details, payment_method,
+        original_amount, discount_applied, surcharge_applied,
+        late_payment, late_fee_applied, is_first_payment
+    ) VALUES (
+        v_studio_id, v_student_id, p_enrollment_id, NULL,
+        v_amount, CURRENT_DATE, NULL,
+        'Clase suelta - ' || COALESCE(v_activity_name, 'clase'), p_method,
+        COALESCE(v_base_price, v_amount), 0.00, 0.00,
+        false, false, false
+    )
+    RETURNING id INTO v_payment_id;
+
+    UPDATE public.enrollments
+       SET payment_status = 'paid'
+     WHERE id = p_enrollment_id;
+
+    RETURN v_payment_id;
+END;
+$$;
+
+-- ----------------------------------------------------------------
+-- 9. GRANTS (repo convention: explicit authorization inside SQL)
+-- ----------------------------------------------------------------
+REVOKE ALL ON FUNCTION public.class_has_capacity(UUID, DATE) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.self_enroll_dropin(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.self_cancel_enrollment(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sell_dropin(UUID, UUID, DATE, NUMERIC, VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.record_dropin_payment(UUID, NUMERIC, VARCHAR) FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.self_enroll_dropin(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.self_cancel_enrollment(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.sell_dropin(UUID, UUID, DATE, NUMERIC, VARCHAR) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.record_dropin_payment(UUID, NUMERIC, VARCHAR) TO authenticated;
 
 -- update_member_profile (migration 010): admin-guarded profile edit. The target
 -- profile's studio is resolved through its studio_members rows; the caller must
