@@ -121,6 +121,10 @@ BEGIN
         RAISE EXCEPTION 'Solo un alumno del estudio puede inscribirse en esta clase';
     END IF;
 
+    -- Serialize bookings for this class: the advisory lock makes
+    -- the capacity check race-free (TOCTOU guard).
+    PERFORM pg_advisory_xact_lock(hashtextextended('class:' || p_class_id::text, 0));
+
     -- Guard: capacity, server-side (cancelled rows do not occupy a spot)
     IF NOT public.class_has_capacity(p_class_id, CURRENT_DATE) THEN
         RAISE EXCEPTION 'La clase ha alcanzado su capacidad máxima para esa fecha.';
@@ -179,7 +183,7 @@ BEGIN
            cancelled_by      = auth.uid()
      WHERE id         = p_enrollment_id
        AND student_id = auth.uid()
-       AND attendance_status <> 'cancelled';
+       AND attendance_status = 'pending';
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No se canceló ninguna inscripción (no existe o no es tuya)';
@@ -251,6 +255,10 @@ BEGIN
         RAISE EXCEPTION 'Se requiere la fecha de la clase';
     END IF;
 
+    -- Serialize bookings for this class: the advisory lock makes
+    -- the capacity check race-free (TOCTOU guard).
+    PERFORM pg_advisory_xact_lock(hashtextextended('class:' || p_class_id::text, 0));
+
     -- Guard: capacity, server-side
     IF NOT public.class_has_capacity(p_class_id, p_reservation_date) THEN
         RAISE EXCEPTION 'La clase ha alcanzado su capacidad máxima para esa fecha.';
@@ -261,7 +269,8 @@ BEGIN
         RAISE EXCEPTION 'Monto inválido para la clase suelta';
     END IF;
 
-    -- Create or re-activate the reservation, then mark it paid
+    -- Re-activate ONLY a cancelled reservation; any other existing row
+    -- (active plan reservation or already-paid drop-in) is a hard duplicate.
     UPDATE public.enrollments
        SET attendance_status = 'pending',
            payment_status    = 'pending',
@@ -274,6 +283,15 @@ BEGIN
     RETURNING id INTO v_enrollment_id;
 
     IF v_enrollment_id IS NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM public.enrollments
+             WHERE student_id       = p_student_id
+               AND class_id         = p_class_id
+               AND reservation_date = p_reservation_date
+        ) THEN
+            RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
+        END IF;
+
         BEGIN
             INSERT INTO public.enrollments (
                 studio_id, student_id, class_id, reservation_date,
@@ -284,14 +302,7 @@ BEGIN
             )
             RETURNING id INTO v_enrollment_id;
         EXCEPTION WHEN unique_violation THEN
-            SELECT id INTO v_enrollment_id
-              FROM public.enrollments
-             WHERE student_id       = p_student_id
-               AND class_id         = p_class_id
-               AND reservation_date = p_reservation_date;
-            IF v_enrollment_id IS NULL THEN
-                RAISE EXCEPTION 'Ya existe una reserva para ese alumno en esa clase y fecha';
-            END IF;
+            RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
         END;
     END IF;
 
@@ -346,13 +357,16 @@ BEGIN
         RAISE EXCEPTION 'Access denied: sesión no válida';
     END IF;
 
+    -- Row lock: serializes concurrent admins so the pending check and the
+    -- payment insert are atomic (no duplicate payments per reservation).
     SELECT e.studio_id, e.student_id, e.class_id, e.reservation_date,
            c.base_price, c.activity_name
       INTO v_studio_id, v_student_id, v_class_id, v_reservation_date,
            v_base_price, v_activity_name
       FROM public.enrollments e
       JOIN public.classes c ON c.id = e.class_id
-     WHERE e.id = p_enrollment_id;
+     WHERE e.id = p_enrollment_id
+       FOR UPDATE OF e;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'La reserva no existe';
@@ -368,7 +382,9 @@ BEGIN
         RAISE EXCEPTION 'Access denied: only a studio admin can record drop-in payments';
     END IF;
 
-    -- Guard: the reservation must be an unpaid drop-in
+    -- Guard: the reservation must be an unpaid drop-in (checked under the row
+    -- lock, so a concurrent self-cancellation or second admin sees the new
+    -- state instead of racing past it)
     IF NOT EXISTS (
         SELECT 1 FROM public.enrollments e
         WHERE e.id = p_enrollment_id
