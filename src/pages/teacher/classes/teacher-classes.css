@@ -1,0 +1,190 @@
+/* =========================================
+   TEACHER CLASSES MODULE
+   ========================================= */
+
+.teacher-classes-loader {
+  display: flex;
+  justify-content: center;
+  padding: 3rem;
+}
+
+.teacher-classes-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 1.5rem;
+}
+
+.page-header.teacher-classes-header {
+  margin-bottom: 0;
+}
+
+.teacher-classes-layout {
+  display: flex;
+  gap: 2rem;
+  flex: 1;
+  align-items: flex-start;
+}
+
+.teacher-classes-sidebar {
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.teacher-class-card {
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-md);
+  padding: 1rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.teacher-class-card--selected {
+  background: var(--surface-hover);
+  border-color: var(--primary-color);
+}
+
+.teacher-class-card__title {
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.teacher-class-card__meta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.teacher-inline-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.teacher-class-detail {
+  flex: 1;
+  background: var(--surface-color);
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.teacher-class-detail__header {
+  padding: 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.teacher-tabs {
+  display: flex;
+  gap: 0.5rem;
+  background: var(--background-color);
+  padding: 0.25rem;
+  border-radius: var(--border-radius-sm);
+}
+
+.teacher-tab {
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  font-weight: 500;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.teacher-tab--active {
+  background: var(--primary-color);
+  color: var(--text-inverse);
+}
+
+.teacher-class-detail__body {
+  padding: 1.5rem;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.teacher-padron {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.teacher-section-heading {
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.teacher-empty-note {
+  padding: 2rem;
+}
+
+.teacher-card-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.teacher-person-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  background: var(--background-color);
+  border-radius: var(--border-radius-sm);
+  border: 1px solid var(--border-color);
+}
+
+.teacher-person-name {
+  font-weight: 600;
+}
+
+.teacher-person-meta {
+  font-size: 0.85rem;
+}
+
+.teacher-attendance-hint {
+  margin-bottom: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.teacher-attendance-empty {
+  text-align: center;
+  padding: 3rem;
+  background: var(--background-color);
+  border-radius: var(--border-radius-md);
+}
+
+.teacher-attendance-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.teacher-attendance-actions .teacher-attendance-btn {
+  padding: 0.5rem 1rem;
+}
+
+.teacher-attendance-btn__icon {
+  margin-right: 0.5rem;
+}
+
+.teacher-attendance-actions .teacher-attendance-btn--absent {
+  border-color: var(--error-color);
+  color: var(--error-color);
+  background: transparent;
+}
+
+.teacher-attendance-actions .teacher-attendance-btn--absent-active {
+  border-color: transparent;
+  color: var(--text-inverse);
+  background: var(--error-color);
+}

@@ -413,17 +413,57 @@ END;
 $$;
 
 -- ----------------------------------------------------------------
--- 9. GRANTS (repo convention: explicit authorization inside SQL)
+-- 9. ACTIVE COUNTS: per-class active (non-cancelled) enrollment counts
+--    SECURITY DEFINER + admin/teacher guard for dashboard/calendar UIs.
+-- ----------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.get_class_active_counts(
+    p_studio_id UUID
+)
+RETURNS TABLE (class_id UUID, active_count BIGINT)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Access denied: sesión no válida';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM   public.studio_members sm
+        WHERE  sm.studio_id = p_studio_id
+          AND  sm.user_id   = auth.uid()
+          AND  sm.role IN ('admin', 'teacher')
+    ) THEN
+        RAISE EXCEPTION 'Access denied: solo un administrador o profesor del estudio puede ver los conteos de clases';
+    END IF;
+
+    RETURN QUERY
+    SELECT c.id AS class_id,
+           COUNT(e.id) FILTER (WHERE e.attendance_status <> 'cancelled') AS active_count
+      FROM public.classes c
+      LEFT JOIN public.enrollments e ON e.class_id = c.id
+     WHERE c.studio_id = p_studio_id
+     GROUP BY c.id;
+END;
+$$;
+
+-- ----------------------------------------------------------------
+-- 10. GRANTS (repo convention: explicit authorization inside SQL)
 -- ----------------------------------------------------------------
 REVOKE ALL ON FUNCTION public.class_has_capacity(UUID, DATE) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.self_enroll_dropin(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.self_cancel_enrollment(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.sell_dropin(UUID, UUID, DATE, NUMERIC, VARCHAR) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.record_dropin_payment(UUID, NUMERIC, VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_class_active_counts(UUID) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.self_enroll_dropin(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.self_cancel_enrollment(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.sell_dropin(UUID, UUID, DATE, NUMERIC, VARCHAR) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.record_dropin_payment(UUID, NUMERIC, VARCHAR) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_class_active_counts(UUID) TO authenticated;
 
 COMMIT;

@@ -4,11 +4,13 @@ import { useFinancesData } from '@/core/hooks/admin/useFinancesData';
 import { formatCurrency } from '@/core/utils/formatCurrency';
 import type { PaymentEntity } from '@/core/types/finances.types';
 import { RecordPaymentModal } from './components/RecordPaymentModal';
+import { DropinSaleModal } from './components/DropinSaleModal';
 import { usePaymentHistory } from '@/core/hooks/admin/usePaymentHistory';
 import { DataTable, type Column, Button, Loader, Select, Input } from '@/ui';
 
 export function FinancesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isDropinModalOpen, setIsDropinModalOpen] = useState(false);
 
   // Tabs State
   const [activeTab, setActiveTab] = useState<'resumen' | 'historial'>('resumen');
@@ -80,7 +82,23 @@ export function FinancesPage() {
             <li className="text-success">Descuento aplicado (-{formatCurrency(p.discount_applied)})</li>
           )}
           {p.original_amount !== p.amount && !p.late_fee_applied && p.discount_applied === 0 && (
-            <li>Editado manualmente</li>
+            <li style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <span>
+                {`Original ${formatCurrency(p.original_amount).replace(/\s/g, '')} → Cobrado ${formatCurrency(p.amount).replace(/\s/g, '')}`}
+              </span>
+              <span
+                style={{
+                  background: 'var(--badge-pending-bg)',
+                  color: 'var(--badge-pending-text)',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '4px',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                }}
+              >
+                ajuste manual
+              </span>
+            </li>
           )}
         </ul>
       )
@@ -96,10 +114,16 @@ export function FinancesPage() {
           <h1>Finanzas</h1>
           <p>Registro histórico de pagos y reportes financieros.</p>
         </div>
-        <Button variant="primary" onClick={() => setIsModalOpen(true)}>
-          <Plus size={20} />
-          <span>Registrar Cobro</span>
-        </Button>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <Button variant="secondary" onClick={() => setIsDropinModalOpen(true)}>
+            <Plus size={20} />
+            <span>Registrar clase suelta</span>
+          </Button>
+          <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+            <Plus size={20} />
+            <span>Registrar Cobro</span>
+          </Button>
+        </div>
       </div>
 
       {loading || !balance ? (
@@ -307,6 +331,12 @@ export function FinancesPage() {
       <RecordPaymentModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
+        onSuccess={handlePaymentSuccess}
+      />
+
+      <DropinSaleModal
+        isOpen={isDropinModalOpen}
+        onClose={() => setIsDropinModalOpen(false)}
         onSuccess={handlePaymentSuccess}
       />
     </div>

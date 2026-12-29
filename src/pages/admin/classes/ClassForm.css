@@ -1,0 +1,16 @@
+/* =========================================
+   CLASS FORM MODULE
+   ========================================= */
+
+.class-form-activity-group {
+  position: relative;
+}
+
+.form-row.class-form-row {
+  grid-template-columns: 1fr 1fr;
+}
+
+.class-form-hint {
+  display: block;
+  margin-top: 0.35rem;
+}

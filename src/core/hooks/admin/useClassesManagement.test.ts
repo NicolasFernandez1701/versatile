@@ -11,6 +11,7 @@ const mockCreateClass = vi.hoisted(() => vi.fn());
 const mockUpdateClass = vi.hoisted(() => vi.fn());
 const mockDeactivateClass = vi.hoisted(() => vi.fn());
 const mockGetEnrolledStudents = vi.hoisted(() => vi.fn());
+const mockGetClassActiveCounts = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
 const mockUseAuthStore = vi.hoisted(() => vi.fn());
@@ -22,6 +23,7 @@ vi.mock('@/core/services', () => ({
     updateClass: mockUpdateClass,
     deactivateClass: mockDeactivateClass,
     getEnrolledStudents: mockGetEnrolledStudents,
+    getClassActiveCounts: mockGetClassActiveCounts,
   },
   usersService: {
     getTeachers: mockGetTeachers,
@@ -99,6 +101,11 @@ const mockClassB: ClassEntity = {
   activity_name: 'Pilates',
 };
 
+const withCount = (cls: ClassEntity, count: number): ClassEntity => ({
+  ...cls,
+  enrollments: [{ count }],
+});
+
 const mockTeacherB: UserProfile = {
   ...mockTeacher,
   id: 'teacher-002',
@@ -116,6 +123,10 @@ describe('useClassesManagement', () => {
     mockUpdateClass.mockResolvedValue(undefined);
     mockDeactivateClass.mockResolvedValue(undefined);
     mockGetEnrolledStudents.mockResolvedValue([mockEnrollment]);
+    mockGetClassActiveCounts.mockResolvedValue([
+      { class_id: 'class-001', active_count: 3 },
+      { class_id: 'class-002', active_count: 5 },
+    ]);
   });
 
   it('initializes with empty state and loading=true', async () => {
@@ -138,7 +149,8 @@ describe('useClassesManagement', () => {
 
     expect(mockGetClasses).toHaveBeenCalledWith('studio-001');
     expect(mockGetTeachers).toHaveBeenCalledWith('studio-001');
-    expect(result.current.classes).toEqual([mockClass]);
+    expect(mockGetClassActiveCounts).toHaveBeenCalledWith('studio-001');
+    expect(result.current.classes).toEqual([withCount(mockClass, 3)]);
     expect(result.current.teachers).toEqual([mockTeacher]);
   });
 
@@ -150,6 +162,7 @@ describe('useClassesManagement', () => {
     expect(result.current.loading).toBe(false);
     expect(mockGetClasses).not.toHaveBeenCalled();
     expect(mockGetTeachers).not.toHaveBeenCalled();
+    expect(mockGetClassActiveCounts).not.toHaveBeenCalled();
   });
 
   it('createClass calls service and refreshes classes', async () => {
@@ -282,14 +295,14 @@ describe('useClassesManagement', () => {
 
     classesGateB.resolve([mockClassB]);
     teachersGateB.resolve([mockTeacherB]);
-    await waitFor(() => expect(result.current.classes).toEqual([mockClassB]));
+    await waitFor(() => expect(result.current.classes).toEqual([withCount(mockClassB, 5)]));
     expect(result.current.teachers).toEqual([mockTeacherB]);
 
     classesGateA.resolve([mockClass]);
     teachersGateA.resolve([mockTeacher]);
     await flushSettles();
 
-    expect(result.current.classes).toEqual([mockClassB]);
+    expect(result.current.classes).toEqual([withCount(mockClassB, 5)]);
     expect(result.current.teachers).toEqual([mockTeacherB]);
   });
 

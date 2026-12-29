@@ -31,3 +31,16 @@
   margin: 0;
   font-size: 0.85rem;
 }
+
+.enrolled-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.enrolled-collect-btn {
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  font-size: 1rem;
+}

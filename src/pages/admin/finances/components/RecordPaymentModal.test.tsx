@@ -16,6 +16,7 @@ const mockState = vi.hoisted(() => ({
   emptyPlans: false,
   calculationNull: false,
   calculationError: null as Error | null,
+  amountOverride: '',
 }));
 
 const mockStudents: StudentWithPlan[] = [
@@ -85,7 +86,7 @@ vi.mock('@/core/hooks/admin/useRecordPayment', () => ({
       setPaymentMethod: vi.fn(),
       applyLateFee: false,
       setApplyLateFee: vi.fn(),
-      amountOverride: '',
+      amountOverride: mockState.amountOverride,
       setAmountOverride: vi.fn(),
       isSubmitting: false,
       isPlanChange,
@@ -100,7 +101,10 @@ vi.mock('@/core/hooks/admin/useRecordPayment', () => ({
           ? mockPlans.find((p) => p.id === newPlanId) || currentPlan
           : currentPlan,
       promoDiscountPct: 0,
-      finalAmount: 25000,
+      finalAmount:
+        mockState.amountOverride !== ''
+          ? Number(mockState.amountOverride)
+          : calculation?.total ?? 0,
       isAfter10th: false,
       today: new Date(),
       calculation,
@@ -119,6 +123,7 @@ describe('RecordPaymentModal', () => {
     mockState.emptyPlans = false;
     mockState.calculationNull = false;
     mockState.calculationError = null;
+    mockState.amountOverride = '';
   });
 
   const renderModal = () =>
@@ -237,5 +242,35 @@ describe('RecordPaymentModal', () => {
     expect(
       screen.getByText(/No se pudo calcular el cobro: No se pudieron obtener los pagos previos/),
     ).toBeInTheDocument();
+  });
+
+  it('usa los textos claros de ajuste manual y totales calculados', () => {
+    renderModal();
+
+    expect(screen.getByText('Ajuste manual del monto (opcional)')).toBeInTheDocument();
+    expect(
+      screen.getByText('Dejálo vacío para usar el total calculado automáticamente.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Total calculado automáticamente')).toBeInTheDocument();
+    expect(screen.queryByText('Monto Final a Cobrar ($) (Override Manual)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Total Calculado')).not.toBeInTheDocument();
+    expect(screen.queryByText('Total Sobreescrito')).not.toBeInTheDocument();
+    expect(screen.queryByText('Total a cobrar')).not.toBeInTheDocument();
+  });
+
+  it('mantiene el total calculado cuando el ajuste manual está vacío', () => {
+    renderModal();
+
+    const totalRow = screen.getByText('Total calculado automáticamente').parentElement;
+    expect(totalRow).toHaveTextContent(/\$\s?25\.000/);
+    expect(screen.queryByText('Total a cobrar')).not.toBeInTheDocument();
+  });
+
+  it('muestra el total a cobrar cuando hay ajuste manual', () => {
+    mockState.amountOverride = '30000';
+    renderModal();
+
+    expect(screen.getByText('Total a cobrar')).toBeInTheDocument();
+    expect(screen.getByText(/\$\s?30\.000/)).toBeInTheDocument();
   });
 });

@@ -1,6 +1,11 @@
 import { supabase } from './supabase';
 import { useAuthStore } from '../store/useAuthStore';
-import type { PaymentEntity, RecordPaymentPayload, StudentWithPlan } from '../types/finances.types';
+import type {
+  DropinPaymentMethod,
+  PaymentEntity,
+  RecordPaymentPayload,
+  StudentWithPlan,
+} from '../types/finances.types';
 
 export const financesService = {
   async getPayments(studioId: string): Promise<PaymentEntity[]> {
@@ -33,6 +38,40 @@ export const financesService = {
 
     if (error) throw error;
     return (count ?? 0) > 0;
+  },
+
+  /** Admin sells a drop-in class: creates reservation + payment atomically. */
+  async sellDropin(
+    studentId: string,
+    classId: string,
+    reservationDate: string,
+    amount?: number,
+    method?: DropinPaymentMethod,
+  ): Promise<void> {
+    const { error } = await supabase.rpc('sell_dropin', {
+      p_student_id: studentId,
+      p_class_id: classId,
+      p_reservation_date: reservationDate,
+      p_amount: amount ?? null,
+      p_method: method ?? 'efectivo',
+    });
+
+    if (error) throw new Error(error.message || 'No se pudo registrar la clase suelta');
+  },
+
+  /** Admin collects a pending drop-in reservation and marks it paid. */
+  async recordDropinPayment(
+    enrollmentId: string,
+    amount?: number,
+    method?: DropinPaymentMethod,
+  ): Promise<void> {
+    const { error } = await supabase.rpc('record_dropin_payment', {
+      p_enrollment_id: enrollmentId,
+      p_amount: amount ?? null,
+      p_method: method ?? 'efectivo',
+    });
+
+    if (error) throw new Error(error.message || 'No se pudo registrar el pago de la clase suelta');
   },
 
   async recordPayment(payload: RecordPaymentPayload): Promise<{ planChangeAudited: boolean }> {

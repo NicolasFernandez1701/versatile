@@ -1,5 +1,11 @@
 import { supabase } from './supabase';
 import { getRemainingQuota } from '../utils/quotaTracker';
+import type {
+  RpcFinancialBalanceRow,
+  StudentNextClass,
+  StudentProfilePlanNameRow,
+  StudentProfilePlanRow,
+} from '../types/dashboard.types';
 import type { ClassEntity } from '../types/classes.types';
 import type {
   DashboardStats,
@@ -11,13 +17,6 @@ import type {
 import type { PlanWithActivities, QuotaMap } from '../types/plans.types';
 
 export type { DashboardStats, FinancialBalance } from '../types/dashboard.types';
-
-interface RpcFinancialBalanceRow {
-  monthlyTotal: number | string | null;
-  annualTotal: number | string | null;
-  monthlyByPlan: Record<string, number | string> | null;
-  annualByPlan: Record<string, number | string> | null;
-}
 
 export const dashboardService = {
   /**
@@ -112,6 +111,7 @@ export const dashboardService = {
         .select('reservation_date, classes(activity_name, start_time, end_time)')
         .eq('student_id', studentId)
         .gte('reservation_date', today)
+        .neq('attendance_status', 'cancelled')
         .order('reservation_date', { ascending: true })
         .limit(1),
       supabase
@@ -134,9 +134,7 @@ export const dashboardService = {
       profileRes.data.plan_expiration_date &&
       profileRes.data.plan_expiration_date >= today
     ) {
-      const profilePlan = (
-        profileRes.data as unknown as { plans: { name: string } | null }
-      ).plans;
+      const profilePlan = (profileRes.data as unknown as StudentProfilePlanNameRow).plans;
       activePlan = {
         plan_id: profileRes.data.plan_id,
         plan_details: profilePlan?.name || 'Plan Asignado',
@@ -144,9 +142,7 @@ export const dashboardService = {
       };
     }
 
-    const rawNextClass = enrollmentsRes.data?.[0] as unknown as
-      | { reservation_date: string; classes: { activity_name: string; start_time: string; end_time: string } }
-      | undefined;
+    const rawNextClass = enrollmentsRes.data?.[0] as unknown as StudentNextClass | undefined;
 
     return {
       activePlan,
@@ -173,9 +169,7 @@ export const dashboardService = {
       .order('expiration_date', { ascending: false })
       .limit(1);
 
-    const activePayment = payments?.[0] as
-      | { plan_id: string; plans: PlanWithActivities | null }
-      | undefined;
+    const activePayment = payments?.[0] as StudentProfilePlanRow | undefined;
 
     let plan: PlanWithActivities | null = activePayment?.plans ?? null;
     let planId: string | null = activePayment?.plan_id ?? null;
@@ -188,7 +182,7 @@ export const dashboardService = {
         .eq('id', studentId)
         .single();
 
-      const profileData = profile as { plan_id: string | null; plans: PlanWithActivities | null } | null;
+      const profileData = profile as StudentProfilePlanRow | null;
       plan = profileData?.plans ?? null;
       planId = profileData?.plan_id ?? null;
     }

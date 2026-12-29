@@ -45,25 +45,57 @@ const deleteChain = (data: unknown, error: unknown = null) => ({
   delete: () => ({ eq: () => selectChain(data, error) }),
 });
 
+// Logical cancellation (S6/migration 011): UPDATE attendance_status='cancelled'
+// with a neq('attendance_status','cancelled') guard and select('id').
+const logicalCancelChain = (data: unknown, error: unknown = null) => {
+  const select = vi.fn().mockResolvedValue({ data, error });
+  const neq = vi.fn(() => ({ select }));
+  const eq = vi.fn(() => ({ neq }));
+  const update = vi.fn(() => ({ eq }));
+  return { update, eq, neq, select };
+};
+
 describe('S3 fail-loud enrollment mutations', () => {
   beforeEach(() => { vi.clearAllMocks(); mockState.current_studio_id = 'studio-p'; mockState.role = 'admin'; });
 
   it('unenrollStudent rejects 0 rows with explicit message; resolves 1 row', async () => {
-    mockFrom.mockReturnValueOnce(deleteChain([]));
+    const zeroRows = logicalCancelChain([]);
+    mockFrom.mockReturnValueOnce(zeroRows);
     await expect(enrollmentsService.unenrollStudent('e-x')).rejects.toThrow(
       'No se canceló ninguna inscripción (permisos insuficientes o ya no existe)',
     );
-    mockFrom.mockReturnValueOnce(deleteChain([{ id: 'e1' }]));
+    expect(zeroRows.update).toHaveBeenCalledWith(
+      expect.objectContaining({ attendance_status: 'cancelled' }),
+    );
+    expect(zeroRows.neq).toHaveBeenCalledWith('attendance_status', 'cancelled');
+
+    const oneRow = logicalCancelChain([{ id: 'e1' }]);
+    mockFrom.mockReturnValueOnce(oneRow);
     await expect(enrollmentsService.unenrollStudent('e1')).resolves.toBeUndefined();
+    expect(oneRow.update).toHaveBeenCalledWith(
+      expect.objectContaining({ attendance_status: 'cancelled' }),
+    );
+    expect(oneRow.neq).toHaveBeenCalledWith('attendance_status', 'cancelled');
   });
 
   it('cancelEnrollment rejects 0 rows with explicit message; resolves 1 row', async () => {
-    mockFrom.mockReturnValueOnce(deleteChain([]));
+    const zeroRows = logicalCancelChain([]);
+    mockFrom.mockReturnValueOnce(zeroRows);
     await expect(classesService.cancelEnrollment('e-x')).rejects.toThrow(
       'No se canceló ninguna inscripción (permisos insuficientes o ya no existe)',
     );
-    mockFrom.mockReturnValueOnce(deleteChain([{ id: 'e1' }]));
+    expect(zeroRows.update).toHaveBeenCalledWith(
+      expect.objectContaining({ attendance_status: 'cancelled' }),
+    );
+    expect(zeroRows.neq).toHaveBeenCalledWith('attendance_status', 'cancelled');
+
+    const oneRow = logicalCancelChain([{ id: 'e1' }]);
+    mockFrom.mockReturnValueOnce(oneRow);
     await expect(classesService.cancelEnrollment('e1')).resolves.toBeUndefined();
+    expect(oneRow.update).toHaveBeenCalledWith(
+      expect.objectContaining({ attendance_status: 'cancelled' }),
+    );
+    expect(oneRow.neq).toHaveBeenCalledWith('attendance_status', 'cancelled');
   });
 
   it('enrollStudent rejects 0-row insert with explicit message', async () => {

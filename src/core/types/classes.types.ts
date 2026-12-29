@@ -22,11 +22,24 @@ export interface ClassEntity {
   enrollments?: { count: number }[];
 }
 
+export interface ClassActiveCount {
+  class_id: string;
+  active_count: number;
+}
+
+export interface ClassActiveCountRow {
+  class_id: string;
+  active_count: number | string | null;
+}
+
 export interface EnrollmentEntity {
   id: string;
   class_id: string;
   student_id: string;
   reservation_date: string;
   attendance_status: 'pending' | 'attended' | 'absent' | 'cancelled';
+  payment_status?: 'pending' | 'paid' | null;
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
   profiles?: Profile;
 }

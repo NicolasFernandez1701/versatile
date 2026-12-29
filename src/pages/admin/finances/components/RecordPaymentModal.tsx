@@ -4,12 +4,7 @@ import { useRecordPayment } from '@/core/hooks/admin/useRecordPayment';
 import { formatCurrency } from '@/core/utils/formatCurrency';
 import { Modal } from '@/ui';
 import '../finances.css';
-
-interface RecordPaymentModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSuccess: () => void;
-}
+import type { RecordPaymentModalProps } from './RecordPaymentModal.types';
 
 export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPaymentModalProps) {
   const payment = useRecordPayment({ isOpen, onClose, onSuccess });
@@ -44,7 +39,7 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Registrar Cobro" maxWidth="850px">
-      <div className="payment-grid" style={{ marginBottom: '1.5rem', width: '100%' }}>
+      <div className="payment-grid payment-grid--modal">
         {/* Formulario Principal */}
         <form id="record-payment-form" onSubmit={handleSubmit} className="standard-form">
           <div className="form-group">
@@ -63,11 +58,8 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
               ))}
             </select>
             {isPlanAssignment && (
-              <small className="text-secondary" style={{ display: 'block', marginTop: '0.5rem' }}>
-                <AlertTriangle
-                  size={14}
-                  style={{ display: 'inline', verticalAlign: 'text-bottom' }}
-                />{' '}
+              <small className="text-secondary payment-hint">
+                <AlertTriangle size={14} className="payment-hint-icon" />{' '}
                 El alumno no tiene plan. Asigná uno para registrar el cobro.
               </small>
             )}
@@ -82,8 +74,7 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
           </div>
 
           <div
-            className="form-group checkbox-group"
-            style={{ background: 'rgba(255, 118, 117, 0.1)', padding: '1rem', borderRadius: '8px' }}
+            className="form-group checkbox-group finance-callout finance-callout--warning"
           >
             <label>
               <input
@@ -93,15 +84,14 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
               />
               Aplicar recargo por mora (+20%)
             </label>
-            <small className="text-secondary" style={{ display: 'block', marginTop: '0.5rem' }}>
+            <small className="text-secondary payment-hint">
               Hoy es día {today.getDate()}. {isAfter10th ? 'Corresponde mora.' : 'Aún en término.'}
             </small>
           </div>
 
           {payment.selectedStudentId && currentPlan && (
             <div
-              className="form-group checkbox-group"
-              style={{ background: 'rgba(52, 152, 219, 0.1)', padding: '1rem', borderRadius: '8px' }}
+              className="form-group checkbox-group finance-callout finance-callout--info"
             >
               <label>
                 <input
@@ -115,7 +105,7 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
                 />
                 Cambiar plan
               </label>
-              <small className="text-secondary" style={{ display: 'block', marginTop: '0.5rem' }}>
+              <small className="text-secondary payment-hint">
                 Plan actual: {currentPlan.name}. Al cambiar se registrará un pago prorrateado por el nuevo plan.
               </small>
             </div>
@@ -140,10 +130,7 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
                 ))}
               </select>
               {availablePlans.length === 0 && (
-                <small
-                  role="alert"
-                  style={{ display: 'block', marginTop: '0.5rem', color: 'var(--error-color)' }}
-                >
+                <small role="alert" className="payment-hint payment-hint--error">
                   No hay planes activos en este estudio. Creá o activá un plan en Planes antes de
                   registrar el cobro.
                 </small>
@@ -151,9 +138,10 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
             </div>
           )}
 
-          <div className="form-group" style={{ marginTop: '1.5rem' }}>
-            <label>Monto Final a Cobrar ($) (Override Manual)</label>
+          <div className="form-group payment-override-group">
+            <label htmlFor="payment-amount-override">Ajuste manual del monto (opcional)</label>
             <input
+              id="payment-amount-override"
               type="number"
               value={amountOverride}
               onChange={(e) => setAmountOverride(e.target.value)}
@@ -163,10 +151,13 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
                   : ''
               }
             />
+            <small className="text-secondary payment-hint payment-hint--compact">
+              Dejálo vacío para usar el total calculado automáticamente.
+            </small>
           </div>
 
           {payment.selectedStudentId && selectedPlan && !calculation && !calculationLoading && calculationError && (
-            <div className="form-group" role="alert" style={{ color: 'var(--error-color)' }}>
+            <div className="form-group payment-calculation-error" role="alert">
               No se pudo calcular el cobro: {calculationError.message}
             </div>
           )}
@@ -178,41 +169,41 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
             <h3 className="breakdown-title">Desglose Financiero</h3>
 
             {isPlanChange && (
-              <div className="breakdown-row" style={{ color: 'var(--primary-color)', fontWeight: 600 }}>
+              <div className="breakdown-row breakdown-row--highlight">
                 <span>Cambio de plan</span>
                 <span>{currentPlan?.name} → {selectedPlan.name}</span>
               </div>
             )}
 
             {isPlanAssignment && (
-              <div className="breakdown-row" style={{ color: 'var(--primary-color)', fontWeight: 600 }}>
+              <div className="breakdown-row breakdown-row--highlight">
                 <span>Plan asignado</span>
                 <span>{selectedPlan.name}</span>
               </div>
             )}
 
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <div className="breakdown-rows">
               <div className="breakdown-row">
                 <span className="text-secondary">Plan Base ({selectedPlan.name})</span>
                 <span>{formatCurrency(calculation.proratedBase)}</span>
               </div>
 
               {payment.promoDiscountPct > 0 && (
-                <div className="breakdown-row" style={{ color: 'var(--success-color)' }}>
+                <div className="breakdown-row breakdown-row--success">
                   <span>Promo {payment.promoDiscountPct}% OFF</span>
                   <span>-{formatCurrency(calculation.promoDiscountAmount)}</span>
                 </div>
               )}
 
               {paymentMethod === 'efectivo' && (
-                <div className="breakdown-row" style={{ color: 'var(--success-color)' }}>
+                <div className="breakdown-row breakdown-row--success">
                   <span>Desc. Efectivo (15%)</span>
                   <span>-{formatCurrency(calculation.cashDiscountAmount)}</span>
                 </div>
               )}
 
               {applyLateFee && (
-                <div className="breakdown-row" style={{ color: 'var(--error-color)' }}>
+                <div className="breakdown-row breakdown-row--error">
                   <span>Recargo por Mora (20%)</span>
                   <span>+{formatCurrency(calculation.lateFeeAmount)}</span>
                 </div>
@@ -221,35 +212,21 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
               <div className="breakdown-divider"></div>
 
               <div className="breakdown-total">
-                <span>Total Calculado</span>
+                <span>Total calculado automáticamente</span>
                 <span>{formatCurrency(calculation.total)}</span>
               </div>
 
               {amountOverride !== '' && (
-                <div
-                  className="breakdown-total"
-                  style={{ color: 'var(--warning-color)', marginTop: '0.5rem' }}
-                >
-                  <span>Total Sobreescrito</span>
+                <div className="breakdown-total breakdown-total--override">
+                  <span>Total a cobrar</span>
                   <span>{formatCurrency(finalAmount)}</span>
                 </div>
               )}
             </div>
           </div>
         ) : (
-          <div
-            className="breakdown-panel breakdown-placeholder"
-            style={{
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              opacity: 0.6,
-              border: '2px dashed var(--border-color)',
-              minHeight: '300px',
-              textAlign: 'center',
-            }}
-          >
-            <p style={{ marginBottom: '0.5rem' }}>
+          <div className="breakdown-panel breakdown-placeholder">
+            <p className="breakdown-placeholder-text">
               Seleccione un alumno para visualizar
               <br />
               el desglose de la cuota.
@@ -258,19 +235,10 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
         )}
       </div>
 
-      <div
-        className="form-actions"
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          paddingTop: '1rem',
-          borderTop: '1px solid var(--border-color)',
-        }}
-      >
+      <div className="form-actions payment-actions">
         <button
           type="submit"
           form="record-payment-form"
-          className="btn-primary"
           disabled={
             !selectedPlan ||
             !calculation ||
@@ -278,7 +246,7 @@ export function RecordPaymentModal({ isOpen, onClose, onSuccess }: RecordPayment
             isSubmitting ||
             ((isPlanChange || isPlanAssignment) && !newPlanId)
           }
-          style={{ minWidth: '200px', justifyContent: 'center' }}
+          className="btn-primary payment-submit-btn"
         >
           <Check size={20} /> {isSubmitting ? 'Registrando...' : 'Registrar Pago'}
         </button>

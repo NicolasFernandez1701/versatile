@@ -112,6 +112,12 @@ export function ClassesPage() {
             fetchClasses();
           }
         }}
+        onPaymentRecorded={() => {
+          if (viewingStudentsClass) {
+            openStudentsModal(viewingStudentsClass);
+            fetchClasses();
+          }
+        }}
       />
 
       <Modal

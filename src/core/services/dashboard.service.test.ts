@@ -311,7 +311,9 @@ describe('dashboardService', () => {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
             gte: vi.fn(() => ({
-              order: mockEnrollmentsOrder,
+              neq: vi.fn(() => ({
+                order: mockEnrollmentsOrder,
+              })),
             })),
           })),
         })),
@@ -359,7 +361,9 @@ describe('dashboardService', () => {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
             gte: vi.fn(() => ({
-              order: mockEnrollmentsOrder,
+              neq: vi.fn(() => ({
+                order: mockEnrollmentsOrder,
+              })),
             })),
           })),
         })),
@@ -403,7 +407,9 @@ describe('dashboardService', () => {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
             gte: vi.fn(() => ({
-              order: mockEnrollmentsOrder,
+              neq: vi.fn(() => ({
+                order: mockEnrollmentsOrder,
+              })),
             })),
           })),
         })),
@@ -438,8 +444,10 @@ describe('dashboardService', () => {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
             gte: vi.fn(() => ({
-              order: vi.fn(() => ({
-                limit: vi.fn().mockResolvedValue({ data: null, error: new Error('Error en enrollments') }),
+              neq: vi.fn(() => ({
+                order: vi.fn(() => ({
+                  limit: vi.fn().mockResolvedValue({ data: null, error: new Error('Error en enrollments') }),
+                })),
               })),
             })),
           })),
@@ -480,7 +488,9 @@ describe('dashboardService', () => {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
             gte: vi.fn(() => ({
-              order: mockEnrollmentsOrder,
+              neq: vi.fn(() => ({
+                order: mockEnrollmentsOrder,
+              })),
             })),
           })),
         })),
@@ -532,7 +542,9 @@ describe('dashboardService', () => {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
             gte: vi.fn(() => ({
-              order: mockEnrollmentsOrder,
+              neq: vi.fn(() => ({
+                order: mockEnrollmentsOrder,
+              })),
             })),
           })),
         })),

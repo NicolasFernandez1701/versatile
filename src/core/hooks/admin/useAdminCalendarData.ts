@@ -1,18 +1,8 @@
 import { useCallback, useState } from 'react';
 import { classesService } from '@/core/services';
-import { useAsyncResource, type RefetchOptions } from '@/core/hooks/shared/useAsyncResource';
+import { useAsyncResource } from '@/core/hooks/shared/useAsyncResource';
 import type { ClassEntity, EnrollmentEntity } from '@/core/types/classes.types';
-
-export interface UseAdminCalendarDataResult {
-  classes: ClassEntity[];
-  loading: boolean;
-  refetch: (options?: RefetchOptions) => Promise<void>;
-  viewingStudentsClass: ClassEntity | null;
-  students: EnrollmentEntity[];
-  loadingStudents: boolean;
-  openStudentsModal: (cls: ClassEntity, reservationDate: string) => Promise<void>;
-  closeStudentsModal: () => void;
-}
+import type { UseAdminCalendarDataResult } from './useAdminCalendarData.types';
 
 /**
  * Calendar-page data access: the classes list and the enrolled-students modal.
@@ -27,7 +17,15 @@ export function useAdminCalendarData(studioId: string | undefined): UseAdminCale
       if (!studioId) {
         throw new Error('useAdminCalendarData requires a studio id');
       }
-      return classesService.getClasses(studioId);
+      const [classesData, counts] = await Promise.all([
+        classesService.getClasses(studioId),
+        classesService.getClassActiveCounts(studioId),
+      ]);
+      const countByClass = new Map(counts.map((c) => [c.class_id, c.active_count]));
+      return classesData.map((cls) => ({
+        ...cls,
+        enrollments: [{ count: countByClass.get(cls.id) ?? 0 }],
+      }));
     },
     [studioId],
     {
@@ -78,3 +76,5 @@ export function useAdminCalendarData(studioId: string | undefined): UseAdminCale
     closeStudentsModal,
   };
 }
+
+export type { UseAdminCalendarDataResult } from './useAdminCalendarData.types';

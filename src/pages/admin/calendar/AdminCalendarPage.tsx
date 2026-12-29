@@ -249,6 +249,12 @@ export function AdminCalendarPage() {
               refetch({ silent: true });
             }
           }}
+          onPaymentRecorded={() => {
+            if (viewingStudentsClass) {
+              openStudentsModal(viewingStudentsClass, toReservationDate(date));
+              refetch({ silent: true });
+            }
+          }}
         />
       )}
     </div>

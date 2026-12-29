@@ -1,4 +1,4 @@
-import type { QuotaMap } from './plans.types';
+import type { PlanWithActivities, QuotaMap } from './plans.types';
 
 export interface DashboardStats {
   totalStudents: number;
@@ -36,4 +36,22 @@ export interface StudentClassLimit {
   limit: number;
   classesPerWeek: number;
   perActivity: QuotaMap;
+}
+
+/** Raw row shape returned by the get_financial_balance RPC before mapping. */
+export interface RpcFinancialBalanceRow {
+  monthlyTotal: number | string | null;
+  annualTotal: number | string | null;
+  monthlyByPlan: Record<string, number | string> | null;
+  annualByPlan: Record<string, number | string> | null;
+}
+
+/** PostgREST join rows for plan lookups in the student dashboard services. */
+export interface StudentProfilePlanNameRow {
+  plans: { name: string } | null;
+}
+
+export interface StudentProfilePlanRow {
+  plan_id: string | null;
+  plans: PlanWithActivities | null;
 }

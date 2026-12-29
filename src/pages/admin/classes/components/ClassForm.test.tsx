@@ -71,11 +71,36 @@ describe('ClassForm', () => {
     expect(screen.getByText('Inicio (HH:MM)')).toBeInTheDocument();
     expect(screen.getByText('Fin (HH:MM)')).toBeInTheDocument();
     expect(screen.getByText('Capacidad')).toBeInTheDocument();
-    expect(screen.getByText('Precio Base ($)')).toBeInTheDocument();
+    expect(screen.getByText('Precio de clase suelta (sin plan)')).toBeInTheDocument();
+    expect(
+      screen.getByText('Se cobra cuando un alumno sin plan reserva esta clase suelta.'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Comisión Profesora (%)')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Guardar Clase' })
     ).toBeInTheDocument();
+  });
+
+  it('valida que el precio de la clase suelta sea mayor a 0', async () => {
+    mockGetSpecialties.mockResolvedValueOnce([]);
+    renderForm();
+
+    const activityInput = screen.getByPlaceholderText('Ej: Funcional, Yoga');
+    fireEvent.change(activityInput, { target: { value: 'Yoga' } });
+    fireEvent.change(screen.getByDisplayValue('Seleccionar Profesora'), { target: { value: 't1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lunes' }));
+    fireEvent.change(screen.getByLabelText('Precio de clase suelta (sin plan)'), {
+      target: { value: '0' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Clase' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('El precio de la clase suelta debe ser mayor a 0.'),
+      ).toBeInTheDocument();
+    });
+    expect(mockCreateClasses).not.toHaveBeenCalled();
   });
 
   it('Carga specialties al montar (verificar que se llamó getSpecialties)', async () => {

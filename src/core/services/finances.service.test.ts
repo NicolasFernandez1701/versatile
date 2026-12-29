@@ -170,6 +170,90 @@ describe('financesService', () => {
   });
 
   // ────────────────────────────────────────────
+  // sellDropin / recordDropinPayment — migration 011 RPCs
+  // ────────────────────────────────────────────
+  describe('sellDropin', () => {
+    it('llama al RPC sell_dropin con alumno, clase, fecha, monto y método', async () => {
+      mockRpc.mockResolvedValueOnce({ data: 'enr-dropin', error: null });
+
+      await financesService.sellDropin('stu-001', 'cls-001', '2026-08-15', 6000, 'transferencia');
+
+      expect(mockRpc).toHaveBeenCalledWith('sell_dropin', {
+        p_student_id: 'stu-001',
+        p_class_id: 'cls-001',
+        p_reservation_date: '2026-08-15',
+        p_amount: 6000,
+        p_method: 'transferencia',
+      });
+    });
+
+    it('envía monto null y método efectivo por defecto cuando no se especifican', async () => {
+      mockRpc.mockResolvedValueOnce({ data: 'enr-dropin', error: null });
+
+      await financesService.sellDropin('stu-001', 'cls-001', '2026-08-15');
+
+      expect(mockRpc).toHaveBeenCalledWith('sell_dropin', {
+        p_student_id: 'stu-001',
+        p_class_id: 'cls-001',
+        p_reservation_date: '2026-08-15',
+        p_amount: null,
+        p_method: 'efectivo',
+      });
+    });
+
+    it('propaga el mensaje real del RPC cuando falla', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'La clase ha alcanzado su capacidad máxima para esa fecha.' },
+      });
+
+      await expect(
+        financesService.sellDropin('stu-001', 'cls-001', '2026-08-15'),
+      ).rejects.toThrow('La clase ha alcanzado su capacidad máxima para esa fecha.');
+    });
+  });
+
+  describe('recordDropinPayment', () => {
+    it('llama al RPC record_dropin_payment con la reserva, monto y método', async () => {
+      mockRpc.mockResolvedValueOnce({ data: 'pay-dropin', error: null });
+
+      await financesService.recordDropinPayment('enr-001', 5000, 'efectivo');
+
+      expect(mockRpc).toHaveBeenCalledWith('record_dropin_payment', {
+        p_enrollment_id: 'enr-001',
+        p_amount: 5000,
+        p_method: 'efectivo',
+      });
+    });
+
+    it('envía monto null y método efectivo por defecto cuando no se especifican', async () => {
+      mockRpc.mockResolvedValueOnce({ data: 'pay-dropin', error: null });
+
+      await financesService.recordDropinPayment('enr-001');
+
+      expect(mockRpc).toHaveBeenCalledWith('record_dropin_payment', {
+        p_enrollment_id: 'enr-001',
+        p_amount: null,
+        p_method: 'efectivo',
+      });
+    });
+
+    it('propaga el mensaje real del RPC cuando la reserva no está pendiente', async () => {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: {
+          message:
+            'La reserva no está pendiente de pago (ya está pagada, es de plan o está cancelada)',
+        },
+      });
+
+      await expect(financesService.recordDropinPayment('enr-001')).rejects.toThrow(
+        'La reserva no está pendiente de pago (ya está pagada, es de plan o está cancelada)',
+      );
+    });
+  });
+
+  // ────────────────────────────────────────────
   // recordPayment — atomic record_payment RPC
   // ────────────────────────────────────────────
   describe('recordPayment', () => {

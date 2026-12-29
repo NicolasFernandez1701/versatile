@@ -52,18 +52,22 @@ const mockTeachers: unknown[] = [
 // 2. Mock de Supabase
 // ──────────────────────────────────────────────
 
-const { mockFrom } = vi.hoisted(() => ({
+const { mockFrom, mockRpc } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
+  mockRpc: vi.fn(),
 }));
 
 vi.mock('./supabase', () => ({
-  supabase: { from: mockFrom },
+  supabase: { from: mockFrom, rpc: mockRpc },
 }));
 
 // Mock the auth store so write operations can read current_studio_id
 vi.mock('../store/useAuthStore', () => ({
   useAuthStore: {
-    getState: vi.fn(() => ({ current_studio_id: STUDIO_ID })),
+    getState: vi.fn(() => ({
+      current_studio_id: STUDIO_ID,
+      user: { id: 'admin-001' },
+    })),
   },
 }));
 
@@ -75,6 +79,39 @@ describe('classesService', () => {
   // ────────────────────────────────────────────
   // getClasses (filtered by studioId)
   // ────────────────────────────────────────────
+  describe('getClassActiveCounts', () => {
+    it('debería llamar al RPC get_class_active_counts y normalizar los conteos', async () => {
+      mockRpc.mockResolvedValue({
+        data: [
+          { class_id: 'cls-001', active_count: '3' },
+          { class_id: 'cls-002', active_count: 0 },
+        ],
+        error: null,
+      });
+
+      const result = await classesService.getClassActiveCounts(STUDIO_ID);
+
+      expect(mockRpc).toHaveBeenCalledWith('get_class_active_counts', {
+        p_studio_id: STUDIO_ID,
+      });
+      expect(result).toEqual([
+        { class_id: 'cls-001', active_count: 3 },
+        { class_id: 'cls-002', active_count: 0 },
+      ]);
+    });
+
+    it('debería propagar el error del RPC', async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: new Error('Access denied: solo un administrador o profesor del estudio puede ver los conteos de clases'),
+      });
+
+      await expect(classesService.getClassActiveCounts(STUDIO_ID)).rejects.toThrow(
+        'Access denied: solo un administrador o profesor del estudio puede ver los conteos de clases',
+      );
+    });
+  });
+
   describe('getClasses', () => {
     it('debería devolver la lista de clases filtradas por studio', async () => {
       mockFrom.mockReturnValue({
@@ -192,36 +229,40 @@ describe('classesService', () => {
   // getEnrolledStudents
   // ────────────────────────────────────────────
   describe('getEnrolledStudents', () => {
-    it('debería devolver inscriptos sin filtrar por fecha', async () => {
+    it('debería devolver inscriptos activos sin filtrar por fecha', async () => {
+      const neq = vi.fn().mockResolvedValue({ data: mockEnrollments, error: null });
+      const eq = vi.fn(() => ({ neq }));
       mockFrom.mockReturnValue({
-        select: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ data: mockEnrollments, error: null }),
-        })),
+        select: vi.fn(() => ({ eq })),
       });
 
       const result = await classesService.getEnrolledStudents('cls-001');
 
       expect(result).toEqual(mockEnrollments);
       expect(mockFrom).toHaveBeenCalledWith('enrollments');
+      expect(neq).toHaveBeenCalledWith('attendance_status', 'cancelled');
     });
 
-    it('debería filtrar por fecha cuando se provee', async () => {
-      const mockEqResDate = vi.fn().mockResolvedValue({ data: mockEnrollments, error: null });
+    it('debería filtrar por fecha cuando se provee y excluir cancelados', async () => {
+      const neq = vi.fn().mockResolvedValue({ data: mockEnrollments, error: null });
+      const mockEqResDate = vi.fn(() => ({ neq }));
+      const eq = vi.fn(() => ({ eq: mockEqResDate }));
       mockFrom.mockReturnValue({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({ eq: mockEqResDate })),
-        })),
+        select: vi.fn(() => ({ eq })),
       });
 
       const result = await classesService.getEnrolledStudents('cls-001', '2024-06-15');
 
       expect(result).toEqual(mockEnrollments);
+      expect(mockEqResDate).toHaveBeenCalledWith('reservation_date', '2024-06-15');
+      expect(neq).toHaveBeenCalledWith('attendance_status', 'cancelled');
     });
 
     it('debería lanzar error si la consulta falla', async () => {
+      const neq = vi.fn().mockResolvedValue({ data: null, error: new Error('Error al obtener inscriptos') });
       mockFrom.mockReturnValue({
         select: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ data: null, error: new Error('Error al obtener inscriptos') }),
+          eq: vi.fn(() => ({ neq })),
         })),
       });
 
@@ -233,43 +274,44 @@ describe('classesService', () => {
   // cancelEnrollment
   // ────────────────────────────────────────────
   describe('cancelEnrollment', () => {
-    it('debería cancelar una inscripción', async () => {
-      mockFrom.mockReturnValue({
-        delete: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            select: vi.fn().mockResolvedValue({ data: [{ id: 'enr-001' }], error: null }),
-          })),
-        })),
-      });
+    function mockLogicalCancel(data: unknown, error: unknown = null) {
+      const select = vi.fn().mockResolvedValue({ data, error });
+      const neq = vi.fn(() => ({ select }));
+      const eq = vi.fn(() => ({ neq }));
+      const update = vi.fn(() => ({ eq }));
+      mockFrom.mockReturnValue({ update });
+      return { update, eq, neq, select };
+    }
+
+    it('debería cancelar lógicamente la inscripción sin borrar la fila', async () => {
+      const chain = mockLogicalCancel([{ id: 'enr-001' }]);
 
       await classesService.cancelEnrollment('enr-001');
 
       expect(mockFrom).toHaveBeenCalledWith('enrollments');
+      expect(chain.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attendance_status: 'cancelled',
+          cancelled_by: 'admin-001',
+          cancelled_at: expect.any(String),
+        }),
+      );
+      expect(chain.eq).toHaveBeenCalledWith('id', 'enr-001');
+      expect(chain.neq).toHaveBeenCalledWith('attendance_status', 'cancelled');
+      expect(chain.select).toHaveBeenCalledWith('id');
     });
 
     it('debería lanzar error si falla', async () => {
-      mockFrom.mockReturnValue({
-        delete: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            select: vi.fn().mockResolvedValue({ data: null, error: new Error('Error al cancelar') }),
-          })),
-        })),
-      });
+      mockLogicalCancel(null, new Error('Error al cancelar'));
 
       await expect(classesService.cancelEnrollment('enr-999')).rejects.toThrow('Error al cancelar');
     });
 
-    it('debería lanzar error cuando la RLS filtra el delete (0 filas afectadas)', async () => {
-      mockFrom.mockReturnValue({
-        delete: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            select: vi.fn().mockResolvedValue({ data: [], error: null }),
-          })),
-        })),
-      });
+    it('debería lanzar error cuando la RLS filtra el update (0 filas afectadas)', async () => {
+      mockLogicalCancel([]);
 
       await expect(classesService.cancelEnrollment('enr-999')).rejects.toThrow(
-        'No se canceló ninguna inscripción (permisos insuficientes o ya no existe)'
+        'No se canceló ninguna inscripción (permisos insuficientes o ya no existe)',
       );
     });
   });

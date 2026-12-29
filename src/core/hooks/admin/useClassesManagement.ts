@@ -4,28 +4,8 @@ import { useAlert } from '@/ui/useAlert';
 import { classesService, usersService } from '@/core/services';
 import { useAsyncResource } from '@/core/hooks/shared/useAsyncResource';
 import { getErrorMessage } from '@/core/utils/errorMessage';
-import type { ClassEntity, EnrollmentEntity, Profile } from '@/core/types/classes.types';
-
-export interface UseClassesManagementResult {
-  classes: ClassEntity[];
-  teachers: Profile[];
-  loading: boolean;
-  viewingStudentsClass: ClassEntity | null;
-  students: EnrollmentEntity[];
-  loadingStudents: boolean;
-  fetchClasses: () => Promise<void>;
-  createClass: (payload: Partial<ClassEntity>) => Promise<void>;
-  updateClass: (id: string, payload: Partial<ClassEntity>) => Promise<void>;
-  deactivateClass: (id: string) => Promise<void>;
-  toggleStatus: (id: string, currentStatus: boolean) => Promise<void>;
-  openStudentsModal: (cls: ClassEntity) => Promise<void>;
-  closeStudentsModal: () => void;
-}
-
-interface ClassesResource {
-  classes: ClassEntity[];
-  teachers: Profile[];
-}
+import type { ClassEntity, EnrollmentEntity } from '@/core/types/classes.types';
+import type { ClassesResource, UseClassesManagementResult } from './useClassesManagement.types';
 
 export function useClassesManagement(): UseClassesManagementResult {
   const { current_studio_id } = useAuthStore();
@@ -36,11 +16,17 @@ export function useClassesManagement(): UseClassesManagementResult {
       if (!current_studio_id) {
         throw new Error('useClassesManagement requires a studio id');
       }
-      const [classesData, teachersData] = await Promise.all([
+      const [classesData, teachersData, counts] = await Promise.all([
         classesService.getClasses(current_studio_id),
         usersService.getTeachers(current_studio_id),
+        classesService.getClassActiveCounts(current_studio_id),
       ]);
-      return { classes: classesData, teachers: teachersData };
+      const countByClass = new Map(counts.map((c) => [c.class_id, c.active_count]));
+      const mergedClasses = classesData.map((cls) => ({
+        ...cls,
+        enrollments: [{ count: countByClass.get(cls.id) ?? 0 }],
+      }));
+      return { classes: mergedClasses, teachers: teachersData };
     },
     [current_studio_id],
     {

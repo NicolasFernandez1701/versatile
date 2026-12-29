@@ -1,4 +1,5 @@
-import type { Profile } from './classes.types';
+import type { FormEvent } from 'react';
+import type { ClassEntity, Profile } from './classes.types';
 
 export interface PaymentEntity {
   id: string;
@@ -39,6 +40,42 @@ export interface RecordPaymentPayload {
   late_fee_applied: boolean;
   is_first_payment: boolean;
   planChange?: PlanChangePayload;
+}
+
+export type DropinPaymentMethod = 'efectivo' | 'transferencia';
+
+export interface UseDropinSaleParams {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export interface UseDropinSaleResult {
+  students: StudentWithPlan[];
+  classesList: ClassEntity[];
+  selectedStudentId: string;
+  selectStudent: (studentId: string) => void;
+  selectedClassId: string;
+  selectClass: (classId: string) => void;
+  reservationDate: string;
+  setReservationDate: (value: string) => void;
+  amount: string;
+  setAmount: (value: string) => void;
+  paymentMethod: DropinPaymentMethod;
+  setPaymentMethod: (value: DropinPaymentMethod) => void;
+  isSubmitting: boolean;
+  handleSubmit: (e: FormEvent) => Promise<void>;
+}
+
+export interface DropinSaleModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export interface UseDropinCollectionResult {
+  chargingId: string | null;
+  chargeDropin: (enrollmentId: string, onSuccess?: () => void) => Promise<void>;
 }
 
 export interface StudentWithPlan {

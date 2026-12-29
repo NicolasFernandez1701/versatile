@@ -1,21 +1,18 @@
 import { supabase } from './supabase';
 import { useAuthStore } from '../store/useAuthStore';
 import type {
+  AttendanceStatus,
+  AttendanceCounts,
   AttendanceByStudent,
   AttendanceByClass,
   RevenueByMonth,
   PopularClass,
   TeacherCommission,
   RetentionMetric,
+  ClassJoin,
+  PopularClassJoin,
+  ProfileJoin,
 } from '../types/reports.types';
-
-type AttendanceStatus = 'attended' | 'absent' | 'cancelled';
-
-interface AttendanceCounts {
-  attended: number;
-  absent: number;
-  cancelled: number;
-}
 
 function createEmptyCounts(): AttendanceCounts {
   return { attended: 0, absent: 0, cancelled: 0 };
@@ -54,19 +51,6 @@ function daysSinceDateOnly(fromDateOnly: string, today: Date): number {
   const from = new Date(year, month - 1, day);
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((startOfToday.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
-}
-
-interface ProfileJoin {
-  full_name: string;
-}
-
-interface ClassJoin {
-  activity_name: string;
-  day_of_week: number;
-}
-
-interface PopularClassJoin {
-  activity_name: string;
 }
 
 // Supabase infers embedded to-one joins as arrays; PostgREST returns a single
@@ -225,7 +209,8 @@ export const reportsService = {
     const { data, error } = await supabase
       .from('enrollments')
       .select('classes(activity_name)')
-      .eq('studio_id', studioId);
+      .eq('studio_id', studioId)
+      .neq('attendance_status', 'cancelled');
 
     if (error) throw error;
 

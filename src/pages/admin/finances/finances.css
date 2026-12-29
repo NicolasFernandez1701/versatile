@@ -10,6 +10,11 @@
   margin: 0 auto;
 }
 
+.payment-grid.payment-grid--modal {
+  margin-bottom: 1.5rem;
+  width: 100%;
+}
+
 @media (min-width: 768px) {
   .payment-grid {
     grid-template-columns: 1fr 1fr;
@@ -28,6 +33,40 @@
 
 .breakdown-placeholder {
   display: none !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.6;
+  border: 2px dashed var(--border-color);
+  min-height: 300px;
+  text-align: center;
+}
+
+.breakdown-placeholder-text {
+  margin-bottom: 0.5rem;
+}
+
+.breakdown-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.breakdown-row--highlight {
+  color: var(--primary-color);
+  font-weight: 600;
+}
+
+.breakdown-row--success {
+  color: var(--success-color);
+}
+
+.breakdown-row--error {
+  color: var(--error-color);
+}
+
+.breakdown-total--override {
+  color: var(--warning-color);
+  margin-top: 0.5rem;
 }
 
 @media (min-width: 768px) {
@@ -61,4 +100,56 @@
   font-size: 1.25rem;
   font-weight: bold;
   color: var(--text-primary);
+}
+
+.payment-hint {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.payment-hint--compact {
+  margin-top: 0.35rem;
+}
+
+.payment-hint--error {
+  color: var(--error-color);
+}
+
+.payment-hint-icon {
+  display: inline;
+  vertical-align: text-bottom;
+}
+
+.payment-override-group {
+  margin-top: 1.5rem;
+}
+
+.payment-calculation-error {
+  color: var(--error-color);
+}
+
+.payment-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.payment-submit-btn {
+  min-width: 200px;
+  justify-content: center;
+}
+
+/* Callout tint boxes inside the payment modal: token-driven, no literal rgba */
+.finance-callout {
+  padding: 1rem;
+  border-radius: 8px;
+}
+
+.finance-callout--warning {
+  background: color-mix(in srgb, var(--error-color) 10%, transparent);
+}
+
+.finance-callout--info {
+  background: color-mix(in srgb, var(--primary-color) 10%, transparent);
 }

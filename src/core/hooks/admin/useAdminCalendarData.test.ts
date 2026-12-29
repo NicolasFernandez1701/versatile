@@ -5,11 +5,13 @@ import type { ClassEntity, EnrollmentEntity } from '@/core/types/classes.types';
 
 const mockGetClasses = vi.hoisted(() => vi.fn());
 const mockGetEnrolledStudents = vi.hoisted(() => vi.fn());
+const mockGetClassActiveCounts = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/services', () => ({
   classesService: {
     getClasses: mockGetClasses,
     getEnrolledStudents: mockGetEnrolledStudents,
+    getClassActiveCounts: mockGetClassActiveCounts,
   },
 }));
 
@@ -27,6 +29,11 @@ const mockClass: ClassEntity = {
   base_price: 5000,
   teacher_commission_pct: 50,
   is_active: true,
+};
+
+const mockClassWithCount: ClassEntity = {
+  ...mockClass,
+  enrollments: [{ count: 3 }],
 };
 
 const mockEnrollment: EnrollmentEntity = {
@@ -58,6 +65,7 @@ describe('useAdminCalendarData', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetClasses.mockResolvedValue([mockClass]);
+    mockGetClassActiveCounts.mockResolvedValue([{ class_id: 'class-001', active_count: 3 }]);
     mockGetEnrolledStudents.mockResolvedValue([mockEnrollment]);
   });
 
@@ -83,8 +91,9 @@ describe('useAdminCalendarData', () => {
     });
 
     expect(result.current.loading).toBe(false);
-    expect(result.current.classes).toEqual([mockClass]);
+    expect(result.current.classes).toEqual([mockClassWithCount]);
     expect(mockGetClasses).toHaveBeenCalledWith(STUDIO_ID);
+    expect(mockGetClassActiveCounts).toHaveBeenCalledWith(STUDIO_ID);
   });
 
   it('treats a missing studio id as a resolved disabled gate (accepted AD-2 delta)', async () => {
@@ -137,7 +146,7 @@ describe('useAdminCalendarData', () => {
     await refetchPromise;
 
     expect(result.current.loading).toBe(false);
-    expect(result.current.classes).toEqual([mockClass]);
+    expect(result.current.classes).toEqual([mockClassWithCount]);
   });
 
   it('silent refetch re-invokes the service without flashing the loader', async () => {
@@ -166,7 +175,7 @@ describe('useAdminCalendarData', () => {
     await refetchPromise;
 
     expect(result.current.loading).toBe(false);
-    expect(result.current.classes).toEqual([mockClass]);
+    expect(result.current.classes).toEqual([mockClassWithCount]);
   });
 
   it('openStudentsModal exposes the class immediately, toggles loadingStudents and stores the enrollments', async () => {

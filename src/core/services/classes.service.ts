@@ -1,6 +1,12 @@
 import { supabase } from './supabase';
 import { useAuthStore } from '../store/useAuthStore';
-import type { ClassEntity, EnrollmentEntity, Profile } from '../types/classes.types';
+import type {
+  ClassActiveCount,
+  ClassActiveCountRow,
+  ClassEntity,
+  EnrollmentEntity,
+  Profile,
+} from '../types/classes.types';
 
 /**
  * Ensures the class activity exists in the studio specialty catalog.
@@ -20,7 +26,7 @@ export const classesService = {
   async getClasses(studioId: string): Promise<ClassEntity[]> {
     const { data, error } = await supabase
       .from('classes')
-      .select('*, profiles(full_name), enrollments(count)')
+      .select('*, profiles(full_name)')
       .eq('studio_id', studioId)
       .order('day_of_week', { ascending: true });
 
@@ -28,10 +34,27 @@ export const classesService = {
     return data as ClassEntity[];
   },
 
+  /**
+   * Per-class active (non-cancelled) enrollment counts. The legacy
+   * enrollments(count) embed counted cancelled rows too, so consumers use this
+   * admin/teacher-guarded RPC instead.
+   */
+  async getClassActiveCounts(studioId: string): Promise<ClassActiveCount[]> {
+    const { data, error } = await supabase.rpc('get_class_active_counts', {
+      p_studio_id: studioId,
+    });
+
+    if (error) throw error;
+    return ((data ?? []) as ClassActiveCountRow[]).map((row) => ({
+      class_id: row.class_id,
+      active_count: Number(row.active_count ?? 0),
+    }));
+  },
+
   async getClassesByTeacher(teacherId: string): Promise<ClassEntity[]> {
     const { data, error } = await supabase
       .from('classes')
-      .select('*, profiles(full_name), enrollments(count)')
+      .select('*, profiles(full_name)')
       .eq('teacher_id', teacherId)
       .order('day_of_week', { ascending: true })
       .order('start_time', { ascending: true });
@@ -64,12 +87,14 @@ export const classesService = {
   ): Promise<EnrollmentEntity[]> {
     let query = supabase
       .from('enrollments')
-      .select('id, reservation_date, attendance_status, profiles(id, full_name, email, phone)')
+      .select('id, reservation_date, attendance_status, payment_status, cancelled_at, profiles(id, full_name, email, phone)')
       .eq('class_id', classId);
 
     if (reservationDate) {
       query = query.eq('reservation_date', reservationDate);
     }
+
+    query = query.neq('attendance_status', 'cancelled');
 
     const { data, error } = await query;
 
@@ -78,10 +103,21 @@ export const classesService = {
   },
 
   async cancelEnrollment(enrollmentId: string): Promise<void> {
-    const { data, error } = await supabase.from('enrollments').delete().eq('id', enrollmentId).select('id');
+    const userId = useAuthStore.getState().user?.id ?? null;
+    const { data, error } = await supabase
+      .from('enrollments')
+      .update({
+        attendance_status: 'cancelled',
+        cancelled_at: new Date().toISOString(),
+        cancelled_by: userId,
+      })
+      .eq('id', enrollmentId)
+      .neq('attendance_status', 'cancelled')
+      .select('id');
+
     if (error) throw error;
 
-    // RLS blocks are silent; never report success when nothing was deleted.
+    // RLS blocks are silent; never report success when nothing was updated.
     if (!data || data.length === 0) {
       throw new Error('No se canceló ninguna inscripción (permisos insuficientes o ya no existe)');
     }

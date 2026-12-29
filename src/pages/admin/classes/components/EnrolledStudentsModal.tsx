@@ -1,6 +1,7 @@
 import { X, User, Mail, Phone, Trash2 } from 'lucide-react';
 import { Loader, ConfirmModal } from '@/ui';
 import { useEnrolledStudentsRemoval } from '@/core/hooks/admin/useEnrolledStudentsRemoval';
+import { useDropinCollection } from '@/core/hooks/admin/useDropinCollection';
 import type { EnrolledStudentsModalProps } from './EnrolledStudentsModal.types';
 import './EnrolledStudentsModal.css';
 
@@ -11,6 +12,7 @@ export function EnrolledStudentsModal({
   students,
   isLoading,
   onStudentRemoved,
+  onPaymentRecorded,
   // Safe by default: unenrolling others is admin-only. Every caller must opt
   // in explicitly (admin routes pass true; non-admin viewers pass false or
   // omit the prop).
@@ -23,6 +25,7 @@ export function EnrolledStudentsModal({
     cancelRemove,
     confirmRemove,
   } = useEnrolledStudentsRemoval(onStudentRemoved);
+  const { chargingId, chargeDropin } = useDropinCollection();
 
   if (!isOpen) return null;
 
@@ -83,6 +86,16 @@ export function EnrolledStudentsModal({
                             Pendiente
                           </span>
                         )}
+                        {enroll.payment_status === 'pending' && (
+                          <span className="badge badge-pending enrolled-badge">
+                            Pendiente de pago
+                          </span>
+                        )}
+                        {enroll.payment_status === 'paid' && (
+                          <span className="badge badge-active enrolled-badge">
+                            Pagada
+                          </span>
+                        )}
                       </h4>
                       {profile.email && (
                         <p className="enrolled-contact">
@@ -97,16 +110,28 @@ export function EnrolledStudentsModal({
                     </div>
                   </div>
 
-                  {canRemove && (
-                    <button
-                      className="icon-btn text-danger"
-                      onClick={() => requestRemove(enroll.id)}
-                      disabled={removingId === enroll.id}
-                      title="Dar de baja de esta clase"
-                    >
-                      {removingId === enroll.id ? <Loader size="small" /> : <Trash2 size={18} />}
-                    </button>
-                  )}
+                  <div className="enrolled-row-actions">
+                    {enroll.payment_status === 'pending' && (
+                      <button
+                        className="btn-secondary enrolled-collect-btn"
+                        onClick={() => chargeDropin(enroll.id, onPaymentRecorded)}
+                        disabled={chargingId === enroll.id}
+                        title="Cobrar clase suelta"
+                      >
+                        {chargingId === enroll.id ? <Loader size="small" /> : 'Cobrar'}
+                      </button>
+                    )}
+                    {canRemove && (
+                      <button
+                        className="icon-btn text-danger"
+                        onClick={() => requestRemove(enroll.id)}
+                        disabled={removingId === enroll.id}
+                        title="Dar de baja de esta clase"
+                      >
+                        {removingId === enroll.id ? <Loader size="small" /> : <Trash2 size={18} />}
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })

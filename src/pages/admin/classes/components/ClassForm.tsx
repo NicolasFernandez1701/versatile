@@ -1,12 +1,7 @@
 import { useState } from 'react';
-import type { ClassEntity, Profile } from '@/core/types/classes.types';
 import { useClassForm } from '@/core/hooks/shared/useClassForm';
-
-interface Props {
-  teachers: Profile[];
-  onSuccess?: () => void;
-  initialData?: Partial<ClassEntity>;
-}
+import type { ClassFormProps } from './ClassForm.types';
+import '../ClassForm.css';
 
 const days = [
   { label: 'Domingo', value: 0 },
@@ -18,7 +13,7 @@ const days = [
   { label: 'Sábado', value: 6 }
 ];
 
-export function ClassForm({ teachers, onSuccess, initialData }: Props) {
+export function ClassForm({ teachers, onSuccess, initialData }: ClassFormProps) {
   const {
     activityName,
     selectedDays,
@@ -44,7 +39,7 @@ export function ClassForm({ teachers, onSuccess, initialData }: Props) {
 
   return (
     <form className="class-form" onSubmit={onSubmit}>
-      <div className="form-group" style={{ position: 'relative' }}>
+      <div className="form-group class-form-activity-group">
         <label>Actividad</label>
         <input
           type="text"
@@ -118,7 +113,7 @@ export function ClassForm({ teachers, onSuccess, initialData }: Props) {
         </div>
       </div>
 
-      <div className="form-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div className="form-row class-form-row">
         <div className="form-group">
           <label>Inicio (HH:MM)</label>
           <input
@@ -155,15 +150,21 @@ export function ClassForm({ teachers, onSuccess, initialData }: Props) {
         />
       </div>
 
-      <div className="form-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div className="form-row class-form-row">
         <div className="form-group">
-          <label>Precio Base ($)</label>
+          <label htmlFor="class-base-price">Precio de clase suelta (sin plan)</label>
           <input
+            id="class-base-price"
             type="number"
             required
+            min="0"
+            step="0.01"
             value={basePrice}
             onChange={(e) => setField('basePrice', Number(e.target.value))}
           />
+          <small className="text-secondary class-form-hint">
+            Se cobra cuando un alumno sin plan reserva esta clase suelta.
+          </small>
         </div>
         <div className="form-group">
           <label>Comisión Profesora (%)</label>

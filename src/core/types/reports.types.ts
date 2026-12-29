@@ -49,3 +49,24 @@ export interface RetentionMetric {
   last_attendance: string | null;
   days_since_last: number | null;
 }
+
+export interface ProfileJoin {
+  full_name: string;
+}
+
+export interface ClassJoin {
+  activity_name: string;
+  day_of_week: number;
+}
+
+export interface PopularClassJoin {
+  activity_name: string;
+}
+
+export type AttendanceStatus = 'attended' | 'absent' | 'cancelled';
+
+export interface AttendanceCounts {
+  attended: number;
+  absent: number;
+  cancelled: number;
+}

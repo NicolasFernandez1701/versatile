@@ -4,28 +4,7 @@ import { useAlert } from '@/ui/useAlert';
 import { isTimeRangeValid } from '@/core/utils/validation';
 import type { ClassEntity } from '@/core/types/classes.types';
 import type { Specialty } from '@/core/types/users.types';
-
-export interface UseClassFormOptions {
-  initialData?: Partial<ClassEntity>;
-  onSuccess?: () => void;
-}
-
-export interface UseClassFormResult {
-  activityName: string;
-  selectedDays: number[];
-  startTime: string;
-  endTime: string;
-  teacher: string;
-  maxCapacity: number;
-  basePrice: number;
-  teacherCommission: number;
-  specialties: Specialty[];
-  loading: boolean;
-  error: string;
-  setField: (field: string, value: string | number | number[]) => void;
-  reset: () => void;
-  handleSubmit: () => Promise<void>;
-}
+import type { UseClassFormOptions, UseClassFormResult } from './useClassForm.types';
 
 export function useClassForm({ initialData, onSuccess }: UseClassFormOptions = {}): UseClassFormResult {
   const { showError, showSuccess } = useAlert();
@@ -120,6 +99,12 @@ export function useClassForm({ initialData, onSuccess }: UseClassFormOptions = {
     if (!isTimeRangeValid(startTime, endTime)) {
       setError('La hora de fin debe ser posterior a la de inicio.');
       showError('Error: La hora de fin debe ser posterior a la de inicio.');
+      return;
+    }
+    if (!Number.isFinite(basePrice) || basePrice <= 0) {
+      const message = 'El precio de la clase suelta debe ser mayor a 0.';
+      setError(message);
+      showError(`Error: ${message}`);
       return;
     }
 
