@@ -519,4 +519,149 @@ describe('classesService', () => {
       await expect(classesService.updateClass('cls-001', payload)).rejects.toThrow('No active studio');
     });
   });
+
+  // ────────────────────────────────────────────
+  // createSlots / getClassesByActivity — actividad con N slots
+  // ────────────────────────────────────────────
+  describe('createSlots', () => {
+    const slots = [
+      {
+        day_of_week: 1,
+        start_time: '18:30',
+        end_time: '19:30',
+        teacher_id: 'tea-001',
+        capacity: 12,
+        base_price: 5500,
+        teacher_commission_pct: 40,
+      },
+      {
+        day_of_week: 3,
+        start_time: '09:00',
+        end_time: '10:00',
+        teacher_id: 'tea-002',
+        capacity: 12,
+        base_price: 5500,
+        teacher_commission_pct: 55,
+      },
+    ];
+
+    it('debería insertar una fila por slot con activity_name y studio_id inyectados', async () => {
+      const mockInsert = vi.fn().mockResolvedValue({ error: null });
+      mockFrom.mockReturnValueOnce({ upsert: vi.fn().mockResolvedValue({ error: null }) });
+      mockFrom.mockReturnValueOnce({ insert: mockInsert });
+
+      await classesService.createSlots('Stretching', slots);
+
+      expect(mockFrom).toHaveBeenNthCalledWith(1, 'specialties');
+      expect(mockFrom).toHaveBeenNthCalledWith(2, 'classes');
+      expect(mockInsert).toHaveBeenCalledTimes(1);
+      const records = mockInsert.mock.calls[0][0];
+      expect(records).toHaveLength(2);
+      expect(records[0]).toMatchObject({
+        activity_name: 'Stretching',
+        studio_id: STUDIO_ID,
+        day_of_week: 1,
+        teacher_id: 'tea-001',
+        teacher_commission_pct: 40,
+      });
+      expect(records[1]).toMatchObject({
+        activity_name: 'Stretching',
+        studio_id: STUDIO_ID,
+        day_of_week: 3,
+        teacher_id: 'tea-002',
+        teacher_commission_pct: 55,
+      });
+    });
+
+    it('debería hacer upsert de la especialidad una sola vez para toda la actividad', async () => {
+      const mockUpsert = vi.fn().mockResolvedValue({ error: null });
+      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
+      mockFrom.mockReturnValueOnce({ insert: vi.fn().mockResolvedValue({ error: null }) });
+
+      await classesService.createSlots('Stretching', slots);
+
+      expect(mockUpsert).toHaveBeenCalledTimes(1);
+      expect(mockUpsert).toHaveBeenCalledWith(
+        { name: 'Stretching', studio_id: STUDIO_ID },
+        { onConflict: 'name,studio_id' },
+      );
+    });
+
+    it('no debería tocar la base si no hay slots', async () => {
+      await classesService.createSlots('Stretching', []);
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('debería lanzar error y no insertar si falla el upsert de la especialidad', async () => {
+      mockFrom.mockReturnValueOnce({
+        upsert: vi.fn().mockResolvedValue({ error: new Error('Error en specialties') }),
+      });
+
+      await expect(classesService.createSlots('Stretching', slots)).rejects.toThrow(
+        'Error en specialties',
+      );
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+    });
+
+    it('debería lanzar error si falla el insert en lote', async () => {
+      mockFrom.mockReturnValueOnce({ upsert: vi.fn().mockResolvedValue({ error: null }) });
+      mockFrom.mockReturnValueOnce({
+        insert: vi.fn().mockResolvedValue({ error: new Error('Error al crear clases') }),
+      });
+
+      await expect(classesService.createSlots('Stretching', slots)).rejects.toThrow(
+        'Error al crear clases',
+      );
+    });
+
+    it('debería lanzar error si no hay studio activo', async () => {
+      const { useAuthStore } = await import('../store/useAuthStore');
+      vi.mocked(useAuthStore.getState).mockReturnValueOnce({ current_studio_id: null } as ReturnType<
+        typeof useAuthStore.getState
+      >);
+
+      await expect(classesService.createSlots('Stretching', slots)).rejects.toThrow('No active studio');
+    });
+  });
+
+  describe('getClassesByActivity', () => {
+    it('debería devolver solo las filas activas de la actividad del studio actual', async () => {
+      mockFrom.mockReturnValue({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                order: vi.fn(() => ({
+                  order: vi.fn().mockResolvedValue({ data: mockClasses, error: null }),
+                })),
+              })),
+            })),
+          })),
+        })),
+      });
+
+      const result = await classesService.getClassesByActivity('Ballet Clásico');
+
+      expect(result).toEqual(mockClasses);
+      expect(mockFrom).toHaveBeenCalledWith('classes');
+    });
+
+    it('debería lanzar error si falla la consulta', async () => {
+      mockFrom.mockReturnValue({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                order: vi.fn(() => ({
+                  order: vi.fn().mockResolvedValue({ data: null, error: new Error('Fallo de red') }),
+                })),
+              })),
+            })),
+          })),
+        })),
+      });
+
+      await expect(classesService.getClassesByActivity('Ballet Clásico')).rejects.toThrow('Fallo de red');
+    });
+  });
 });

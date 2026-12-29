@@ -22,6 +22,20 @@ export interface ClassEntity {
   enrollments?: { count: number }[];
 }
 
+/**
+ * One weekly schedule slot of an activity, ready for insertion as a
+ * `classes` row. The data model is unchanged: 1 row = 1 slot.
+ */
+export interface ClassSlotInsert {
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  teacher_id: string;
+  capacity: number;
+  base_price: number;
+  teacher_commission_pct: number;
+}
+
 export interface ClassActiveCount {
   class_id: string;
   active_count: number;

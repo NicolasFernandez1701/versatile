@@ -5,8 +5,10 @@ import type { ClassEntity } from '@/core/types/classes.types';
 import type { Specialty } from '@/core/types/users.types';
 
 const mockGetSpecialties = vi.hoisted(() => vi.fn());
-const mockCreateClasses = vi.hoisted(() => vi.fn());
+const mockCreateSlots = vi.hoisted(() => vi.fn());
 const mockUpdateClass = vi.hoisted(() => vi.fn());
+const mockDeactivateClass = vi.hoisted(() => vi.fn());
+const mockGetClassesByActivity = vi.hoisted(() => vi.fn());
 const mockShowError = vi.hoisted(() => vi.fn());
 const mockShowSuccess = vi.hoisted(() => vi.fn());
 const mockOnSuccess = vi.hoisted(() => vi.fn());
@@ -16,8 +18,10 @@ vi.mock('@/core/services', () => ({
     getSpecialties: mockGetSpecialties,
   },
   classesService: {
-    createClasses: mockCreateClasses,
+    createSlots: mockCreateSlots,
     updateClass: mockUpdateClass,
+    deactivateClass: mockDeactivateClass,
+    getClassesByActivity: mockGetClassesByActivity,
   },
 }));
 
@@ -42,235 +46,482 @@ const baseClass: Partial<ClassEntity> = {
   teacher_commission_pct: 40,
 };
 
-describe('useClassForm', () => {
+describe('useClassForm (multi-slot)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetSpecialties.mockResolvedValue(mockSpecialties);
-    mockCreateClasses.mockResolvedValue(undefined);
+    mockCreateSlots.mockResolvedValue(undefined);
     mockUpdateClass.mockResolvedValue(undefined);
+    mockDeactivateClass.mockResolvedValue(undefined);
+    mockGetClassesByActivity.mockResolvedValue([]);
   });
 
-  it('initializes with default values', async () => {
-    const { result } = renderHook(() => useClassForm());
+  describe('estado inicial', () => {
+    it('inicializa con un slot vacío en modo creación', async () => {
+      const { result } = renderHook(() => useClassForm());
 
-    expect(result.current.activityName).toBe('');
-    expect(result.current.selectedDays).toEqual([]);
-    expect(result.current.startTime).toBe('18:00');
-    expect(result.current.endTime).toBe('19:00');
-    expect(result.current.teacher).toBe('');
-    expect(result.current.maxCapacity).toBe(15);
-    expect(result.current.basePrice).toBe(5000);
-    expect(result.current.teacherCommission).toBe(50);
-    expect(result.current.loading).toBe(false);
-    expect(result.current.error).toBe('');
-    expect(result.current.specialties).toEqual([]);
+      expect(result.current.activityName).toBe('');
+      expect(result.current.slots).toHaveLength(1);
+      expect(result.current.slots[0]).toMatchObject({
+        day_of_week: 1,
+        start_time: '18:00',
+        end_time: '19:00',
+        teacher_id: '',
+        teacher_commission_pct: 50,
+      });
+      expect(result.current.maxCapacity).toBe(15);
+      expect(result.current.basePrice).toBe(5000);
+      expect(result.current.slotsLoading).toBe(false);
 
-    await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
-  });
-
-  it('initializes from initialData', async () => {
-    const { result } = renderHook(() => useClassForm({ initialData: baseClass }));
-
-    expect(result.current.activityName).toBe('Yoga');
-    expect(result.current.selectedDays).toEqual([2]);
-    expect(result.current.startTime).toBe('09:00');
-    expect(result.current.endTime).toBe('10:00');
-    expect(result.current.teacher).toBe('tea-001');
-    expect(result.current.maxCapacity).toBe(20);
-    expect(result.current.basePrice).toBe(6000);
-    expect(result.current.teacherCommission).toBe(40);
-
-    await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
-  });
-
-  it('updates fields via setField', async () => {
-    const { result } = renderHook(() => useClassForm());
-
-    act(() => {
-      result.current.setField('activityName', 'Funcional');
-      result.current.setField('selectedDays', [1, 3]);
-      result.current.setField('startTime', '08:00');
-      result.current.setField('endTime', '09:00');
-      result.current.setField('teacher', 'tea-002');
-      result.current.setField('maxCapacity', 25);
-      result.current.setField('basePrice', 7000);
-      result.current.setField('teacherCommission', 45);
+      await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
     });
 
-    expect(result.current.activityName).toBe('Funcional');
-    expect(result.current.selectedDays).toEqual([1, 3]);
-    expect(result.current.startTime).toBe('08:00');
-    expect(result.current.endTime).toBe('09:00');
-    expect(result.current.teacher).toBe('tea-002');
-    expect(result.current.maxCapacity).toBe(25);
-    expect(result.current.basePrice).toBe(7000);
-    expect(result.current.teacherCommission).toBe(45);
+    it('inicializa desde initialData en modo edición', async () => {
+      const { result } = renderHook(() => useClassForm({ initialData: baseClass }));
 
-    await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
-  });
-
-  it('resets fields to initialData', async () => {
-    const { result } = renderHook(() => useClassForm({ initialData: baseClass }));
-
-    act(() => {
-      result.current.setField('activityName', 'Otra');
-      result.current.reset();
-    });
-
-    expect(result.current.activityName).toBe('Yoga');
-    expect(result.current.error).toBe('');
-
-    await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
-  });
-
-  it('keeps mounted state when initialData changes (no live reset)', async () => {
-    const { result, rerender } = renderHook(
-      ({ initialData }: { initialData: Partial<ClassEntity> }) =>
-        useClassForm({ initialData }),
-      { initialProps: { initialData: baseClass } },
-    );
-
-    act(() => {
-      result.current.setField('activityName', 'Clase Editada');
-    });
-    expect(result.current.activityName).toBe('Clase Editada');
-
-    const otherClass: Partial<ClassEntity> = {
-      ...baseClass,
-      id: 'cls-002',
-      activity_name: 'Pilates',
-      teacher_id: 'tea-002',
-    };
-    rerender({ initialData: otherClass });
-
-    // The parent passing a new initialData object must not wipe the user's edit.
-    expect(result.current.activityName).toBe('Clase Editada');
-    expect(result.current.teacher).toBe('tea-001');
-
-    await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
-  });
-
-  it('loads specialties on mount', async () => {
-    const { result } = renderHook(() => useClassForm());
-
-    await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
-
-    expect(mockGetSpecialties).toHaveBeenCalled();
-    expect(result.current.loading).toBe(false);
-  });
-
-  it('creates classes on submit', async () => {
-    const { result } = renderHook(() => useClassForm({ onSuccess: mockOnSuccess }));
-
-    act(() => {
-      result.current.setField('activityName', 'Pilates');
-      result.current.setField('teacher', 'tea-001');
-      result.current.setField('selectedDays', [1, 3]);
-      result.current.setField('startTime', '10:00');
-      result.current.setField('endTime', '11:00');
-    });
-
-    await act(async () => {
-      await result.current.handleSubmit();
-    });
-
-    expect(mockCreateClasses).toHaveBeenCalledWith(
-      expect.objectContaining({
-        activity_name: 'Pilates',
+      expect(result.current.activityName).toBe('Yoga');
+      expect(result.current.slots).toHaveLength(1);
+      expect(result.current.slots[0]).toMatchObject({
+        id: 'cls-001',
+        day_of_week: 2,
+        start_time: '09:00',
+        end_time: '10:00',
         teacher_id: 'tea-001',
+        teacher_commission_pct: 40,
+      });
+      expect(result.current.maxCapacity).toBe(20);
+      expect(result.current.basePrice).toBe(6000);
+
+      await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
+    });
+
+    it('carga todos los slots de la actividad en modo edición (edición en bloque)', async () => {
+      mockGetClassesByActivity.mockResolvedValue([
+        baseClass,
+        {
+          ...baseClass,
+          id: 'cls-002',
+          day_of_week: 4,
+          start_time: '19:30',
+          end_time: '20:30',
+          teacher_id: 'tea-002',
+          teacher_commission_pct: 35,
+        },
+      ] as ClassEntity[]);
+
+      const { result } = renderHook(() => useClassForm({ initialData: baseClass }));
+
+      await waitFor(() => {
+        expect(result.current.slots).toHaveLength(2);
+      });
+
+      expect(mockGetClassesByActivity).toHaveBeenCalledWith('Yoga');
+      expect(result.current.slots[1]).toMatchObject({
+        id: 'cls-002',
+        day_of_week: 4,
+        teacher_id: 'tea-002',
+        teacher_commission_pct: 35,
+      });
+      expect(result.current.slotsLoading).toBe(false);
+    });
+  });
+
+  describe('manejo de slots', () => {
+    it('updateSlot actualiza solo el slot indicado', () => {
+      const { result } = renderHook(() => useClassForm());
+
+      const key = result.current.slots[0].key;
+      act(() => {
+        result.current.addSlot();
+      });
+
+      act(() => {
+        result.current.updateSlot(key, { day_of_week: 3, start_time: '08:00' });
+      });
+
+      expect(result.current.slots[0]).toMatchObject({ day_of_week: 3, start_time: '08:00' });
+      expect(result.current.slots[1].day_of_week).toBe(1);
+    });
+
+    it('addSlot agrega un slot con valores por defecto', () => {
+      const { result } = renderHook(() => useClassForm());
+
+      act(() => {
+        result.current.addSlot();
+      });
+
+      expect(result.current.slots).toHaveLength(2);
+      expect(result.current.slots[1].key).not.toBe(result.current.slots[0].key);
+      expect(result.current.slots[1].teacher_id).toBe('');
+    });
+
+    it('duplicateSlot copia los valores del slot origen', () => {
+      const { result } = renderHook(() => useClassForm());
+
+      const key = result.current.slots[0].key;
+      act(() => {
+        result.current.updateSlot(key, {
+          day_of_week: 5,
+          start_time: '10:00',
+          end_time: '11:30',
+          teacher_id: 'tea-003',
+          teacher_commission_pct: 30,
+        });
+      });
+
+      act(() => {
+        result.current.duplicateSlot(key);
+      });
+
+      expect(result.current.slots).toHaveLength(2);
+      expect(result.current.slots[1]).toMatchObject({
+        day_of_week: 5,
         start_time: '10:00',
-        end_time: '11:00',
-      }),
-      [1, 3],
-    );
-    expect(mockShowSuccess).toHaveBeenCalledWith('2 clases creadas con éxito.');
-    expect(mockOnSuccess).toHaveBeenCalled();
-    expect(result.current.loading).toBe(false);
+        end_time: '11:30',
+        teacher_id: 'tea-003',
+        teacher_commission_pct: 30,
+      });
+      // La copia es un slot nuevo: nunca hereda el id de la fila original.
+      expect(result.current.slots[1].id).toBeUndefined();
+      expect(result.current.slots[1].key).not.toBe(result.current.slots[0].key);
+    });
+
+    it('removeSlot elimina el slot indicado', () => {
+      const { result } = renderHook(() => useClassForm());
+
+      const key = result.current.slots[0].key;
+      act(() => {
+        result.current.addSlot();
+      });
+      act(() => {
+        result.current.removeSlot(key);
+      });
+
+      expect(result.current.slots).toHaveLength(1);
+      expect(result.current.slots[0].key).not.toBe(key);
+    });
+
+    it('removeSlot en modo edición elimina también el id (el slot quitado se desactiva al guardar)', async () => {
+      mockGetClassesByActivity.mockResolvedValue([
+        baseClass,
+        { ...baseClass, id: 'cls-002', day_of_week: 4 } as ClassEntity,
+      ]);
+      const { result } = renderHook(() => useClassForm({ initialData: baseClass }));
+
+      await waitFor(() => expect(result.current.slots).toHaveLength(2));
+      const key = result.current.slots[0].key;
+      act(() => {
+        result.current.removeSlot(key);
+      });
+
+      expect(result.current.slots).toHaveLength(1);
+      expect(result.current.slots[0].id).toBe('cls-002');
+    });
   });
 
-  it('updates a class when initialData has an id', async () => {
-    const { result } = renderHook(() => useClassForm({ initialData: baseClass, onSuccess: mockOnSuccess }));
+  describe('validación (S7)', () => {
+    it('bloquea submit sin actividad', async () => {
+      const { result } = renderHook(() => useClassForm());
 
-    act(() => {
-      result.current.setField('activityName', 'Yoga Avanzado');
-      result.current.setField('maxCapacity', 30);
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockCreateSlots).not.toHaveBeenCalled();
+      expect(result.current.error).toBe('Selecciona una actividad.');
     });
 
-    await act(async () => {
-      await result.current.handleSubmit();
+    it('bloquea submit sin profesor en un slot', async () => {
+      const { result } = renderHook(() => useClassForm({ onSuccess: mockOnSuccess }));
+
+      act(() => {
+        result.current.setActivityName('Pilates');
+      });
+      // Slot por defecto sin profesor
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockCreateSlots).not.toHaveBeenCalled();
+      expect(result.current.error).toBe('El horario 1 no tiene profesora asignada.');
     });
 
-    expect(mockUpdateClass).toHaveBeenCalledWith(
-      'cls-001',
-      expect.objectContaining({
-        activity_name: 'Yoga Avanzado',
-        capacity: 30,
-      }),
-    );
-    expect(mockCreateClasses).not.toHaveBeenCalled();
-    expect(mockShowSuccess).toHaveBeenCalledWith('Clase actualizada con éxito.');
-    expect(mockOnSuccess).toHaveBeenCalled();
+    it('bloquea submit con rango horario inválido indicando el slot', async () => {
+      const { result } = renderHook(() => useClassForm());
+
+      act(() => {
+        result.current.setActivityName('Pilates');
+        result.current.updateSlot(result.current.slots[0].key, {
+          teacher_id: 'tea-001',
+          start_time: '10:00',
+          end_time: '09:00',
+        });
+      });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockCreateSlots).not.toHaveBeenCalled();
+      expect(result.current.error).toContain('Horario 1');
+      expect(result.current.error).toContain('fin');
+    });
+
+    it('bloquea submit con dos slots de mismo día y hora de inicio', async () => {
+      const { result } = renderHook(() => useClassForm());
+
+      act(() => {
+        result.current.setActivityName('Pilates');
+        result.current.updateSlot(result.current.slots[0].key, {
+          teacher_id: 'tea-001',
+          day_of_week: 1,
+          start_time: '10:00',
+          end_time: '11:00',
+        });
+      });
+      act(() => {
+        result.current.addSlot();
+      });
+      act(() => {
+        result.current.updateSlot(result.current.slots[1].key, {
+          teacher_id: 'tea-002',
+          day_of_week: 1,
+          start_time: '10:00',
+          end_time: '12:00',
+        });
+      });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockCreateSlots).not.toHaveBeenCalled();
+      expect(result.current.error).toContain('mismo día y hora');
+    });
+
+    it('bloquea submit con comisión fuera de rango en un slot', async () => {
+      const { result } = renderHook(() => useClassForm());
+
+      act(() => {
+        result.current.setActivityName('Pilates');
+        result.current.updateSlot(result.current.slots[0].key, {
+          teacher_id: 'tea-001',
+          teacher_commission_pct: 120,
+        });
+      });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockCreateSlots).not.toHaveBeenCalled();
+      expect(result.current.error).toContain('comisión');
+    });
   });
 
-  it('prevents submit when no days selected', async () => {
-    const { result } = renderHook(() => useClassForm());
+  describe('creación en lote (S1, S2, S3)', () => {
+    it('crea una fila por slot con profesor y comisión propios', async () => {
+      const { result } = renderHook(() => useClassForm({ onSuccess: mockOnSuccess }));
 
-    act(() => {
-      result.current.setField('activityName', 'Yoga');
-      result.current.setField('teacher', 'tea-001');
-      result.current.setField('selectedDays', []);
-      result.current.setField('startTime', '10:00');
-      result.current.setField('endTime', '11:00');
+      act(() => {
+        result.current.setActivityName('Stretching');
+        result.current.setMaxCapacity(12);
+        result.current.setBasePrice(5500);
+        result.current.updateSlot(result.current.slots[0].key, {
+          day_of_week: 1,
+          start_time: '18:30',
+          end_time: '19:30',
+          teacher_id: 'tea-001',
+          teacher_commission_pct: 40,
+        });
+      });
+      act(() => {
+        result.current.addSlot();
+      });
+      act(() => {
+        result.current.updateSlot(result.current.slots[1].key, {
+          day_of_week: 3,
+          start_time: '09:00',
+          end_time: '10:00',
+          teacher_id: 'tea-002',
+          teacher_commission_pct: 55,
+        });
+      });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockCreateSlots).toHaveBeenCalledTimes(1);
+      expect(mockCreateSlots).toHaveBeenCalledWith('Stretching', [
+        {
+          day_of_week: 1,
+          start_time: '18:30',
+          end_time: '19:30',
+          teacher_id: 'tea-001',
+          capacity: 12,
+          base_price: 5500,
+          teacher_commission_pct: 40,
+        },
+        {
+          day_of_week: 3,
+          start_time: '09:00',
+          end_time: '10:00',
+          teacher_id: 'tea-002',
+          capacity: 12,
+          base_price: 5500,
+          teacher_commission_pct: 55,
+        },
+      ]);
+      expect(mockUpdateClass).not.toHaveBeenCalled();
+      expect(mockShowSuccess).toHaveBeenCalledWith('2 clases creadas con éxito.');
+      expect(mockOnSuccess).toHaveBeenCalled();
+      expect(result.current.loading).toBe(false);
     });
-
-    await act(async () => {
-      await result.current.handleSubmit();
-    });
-
-    expect(mockCreateClasses).not.toHaveBeenCalled();
-    expect(result.current.error).toBe('Selecciona al menos un día de la semana.');
-    expect(result.current.loading).toBe(false);
   });
 
-  it('prevents submit when end time is not after start time', async () => {
-    const { result } = renderHook(() => useClassForm());
+  describe('edición en bloque (S4)', () => {
+    it('actualiza los slots existentes, inserta los nuevos y desactiva los quitados', async () => {
+      mockGetClassesByActivity.mockResolvedValue([
+        baseClass,
+        { ...baseClass, id: 'cls-002', day_of_week: 4, start_time: '19:00', end_time: '20:00' } as ClassEntity,
+      ]);
+      const { result } = renderHook(() =>
+        useClassForm({ initialData: baseClass, onSuccess: mockOnSuccess }),
+      );
 
-    act(() => {
-      result.current.setField('activityName', 'Yoga');
-      result.current.setField('teacher', 'tea-001');
-      result.current.setField('selectedDays', [1]);
-      result.current.setField('startTime', '10:00');
-      result.current.setField('endTime', '09:00');
+      await waitFor(() => expect(result.current.slots).toHaveLength(2));
+
+      act(() => {
+        // Rename + adjust shared fields: applies to every row
+        result.current.setActivityName('Yoga Avanzado');
+        result.current.setMaxCapacity(30);
+        // Modify existing slot cls-001
+        result.current.updateSlot(result.current.slots[0].key, { start_time: '08:00' });
+      });
+      act(() => {
+        // Remove cls-002, add a brand new slot
+        result.current.removeSlot(result.current.slots[1].key);
+        result.current.addSlot();
+      });
+      act(() => {
+        result.current.updateSlot(result.current.slots[1].key, {
+          day_of_week: 5,
+          start_time: '10:00',
+          end_time: '11:00',
+          teacher_id: 'tea-002',
+        });
+      });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      // Updated existing row keeps its id and gets the new shared fields
+      expect(mockUpdateClass).toHaveBeenCalledWith(
+        'cls-001',
+        expect.objectContaining({
+          activity_name: 'Yoga Avanzado',
+          start_time: '08:00',
+          capacity: 30,
+        }),
+      );
+      // Removed row is deactivated, never hard-deleted
+      expect(mockDeactivateClass).toHaveBeenCalledWith('cls-002');
+      // New slot goes in as a fresh row; the service injects activity_name
+      expect(mockCreateSlots).toHaveBeenCalledWith('Yoga Avanzado', [
+        expect.objectContaining({
+          day_of_week: 5,
+          teacher_id: 'tea-002',
+        }),
+      ]);
+      expect(mockOnSuccess).toHaveBeenCalled();
     });
 
-    await act(async () => {
-      await result.current.handleSubmit();
-    });
+    it('si falla una de las operaciones informa el error y corta', async () => {
+      mockGetClassesByActivity.mockResolvedValue([baseClass]);
+      mockUpdateClass.mockRejectedValueOnce(new Error('RLS bloqueó la actualización'));
+      const { result } = renderHook(() => useClassForm({ initialData: baseClass }));
 
-    expect(mockCreateClasses).not.toHaveBeenCalled();
-    expect(mockUpdateClass).not.toHaveBeenCalled();
-    expect(result.current.error).toBe('La hora de fin debe ser posterior a la de inicio.');
-    expect(result.current.loading).toBe(false);
+      await waitFor(() => expect(result.current.slots).toHaveLength(1));
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(result.current.error).toBe('RLS bloqueó la actualización');
+      expect(mockOnSuccess).not.toHaveBeenCalled();
+      expect(result.current.loading).toBe(false);
+    });
   });
 
-  it('surfaces service errors and stops loading', async () => {
-    mockCreateClasses.mockRejectedValueOnce(new Error('Duplicate activity'));
-    const { result } = renderHook(() => useClassForm());
+  describe('comportamientos conservados', () => {
+    it('carga specialties al montar', async () => {
+      const { result } = renderHook(() => useClassForm());
 
-    act(() => {
-      result.current.setField('activityName', 'Yoga');
-      result.current.setField('teacher', 'tea-001');
-      result.current.setField('selectedDays', [1]);
-      result.current.setField('startTime', '10:00');
-      result.current.setField('endTime', '11:00');
+      await waitFor(() => expect(result.current.specialties).toEqual(mockSpecialties));
+      expect(mockGetSpecialties).toHaveBeenCalled();
     });
 
-    await act(async () => {
-      await result.current.handleSubmit();
+    it('conserva la edición del usuario aunque el padre re-renderice con otra initialData', async () => {
+      const { result, rerender } = renderHook(
+        ({ initialData }: { initialData?: Partial<ClassEntity> }) => useClassForm({ initialData }),
+        { initialProps: { initialData: baseClass } },
+      );
+
+      await waitFor(() => expect(result.current.slotsLoading).toBe(false));
+
+      act(() => {
+        result.current.setActivityName('Clase Editada');
+      });
+      expect(result.current.activityName).toBe('Clase Editada');
+
+      const otherClass: Partial<ClassEntity> = {
+        ...baseClass,
+        id: 'cls-002',
+        activity_name: 'Pilates',
+        teacher_id: 'tea-002',
+      };
+      rerender({ initialData: otherClass });
+
+      expect(result.current.activityName).toBe('Clase Editada');
+      expect(result.current.slots[0].teacher_id).toBe('tea-001');
     });
 
-    expect(result.current.error).toBe('Duplicate activity');
-    expect(mockShowError).toHaveBeenCalledWith('Error: Duplicate activity');
-    expect(result.current.loading).toBe(false);
+    it('reset vuelve al estado de initialData', async () => {
+      const { result } = renderHook(() => useClassForm({ initialData: baseClass }));
+
+      await waitFor(() => expect(result.current.slotsLoading).toBe(false));
+
+      act(() => {
+        result.current.setActivityName('Otra');
+        result.current.addSlot();
+        result.current.reset();
+      });
+
+      expect(result.current.activityName).toBe('Yoga');
+      expect(result.current.slots).toHaveLength(1);
+      expect(result.current.slots[0].id).toBe('cls-001');
+      expect(result.current.error).toBe('');
+    });
+
+    it('surfacea errores del servicio y corta el loading', async () => {
+      mockCreateSlots.mockRejectedValueOnce(new Error('Duplicate activity'));
+      const { result } = renderHook(() => useClassForm());
+
+      act(() => {
+        result.current.setActivityName('Yoga');
+        result.current.updateSlot(result.current.slots[0].key, { teacher_id: 'tea-001' });
+      });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(result.current.error).toBe('Duplicate activity');
+      expect(mockShowError).toHaveBeenCalledWith('Error: Duplicate activity');
+      expect(result.current.loading).toBe(false);
+    });
   });
 });

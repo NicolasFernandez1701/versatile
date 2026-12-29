@@ -4,6 +4,7 @@ import type {
   ClassActiveCount,
   ClassActiveCountRow,
   ClassEntity,
+  ClassSlotInsert,
   EnrollmentEntity,
   Profile,
 } from '../types/classes.types';
@@ -166,17 +167,47 @@ export const classesService = {
     if (error) throw error;
   },
 
-  async createClasses(payload: Partial<ClassEntity>, days: number[]): Promise<void> {
+  /**
+   * All ACTIVE rows of one activity (grouped by activity_name) for the
+   * current studio. Powers the activity-level editor: renaming or editing
+   * an activity shows and updates every weekly slot at once.
+   */
+  async getClassesByActivity(activityName: string): Promise<ClassEntity[]> {
     const studioId = useAuthStore.getState().current_studio_id;
     if (!studioId) throw new Error('No active studio');
 
-    if (payload.activity_name) {
-      await upsertActivitySpecialty(payload.activity_name, studioId);
+    const { data, error } = await supabase
+      .from('classes')
+      .select('*, profiles(full_name)')
+      .eq('studio_id', studioId)
+      .eq('activity_name', activityName)
+      .eq('is_active', true)
+      .order('day_of_week', { ascending: true })
+      .order('start_time', { ascending: true });
+
+    if (error) throw error;
+    return data as ClassEntity[];
+  },
+
+  /**
+   * Bulk creation of weekly slots for one activity: upserts the specialty
+   * catalog once and inserts one `classes` row per slot in a single batch.
+   * Each slot carries its own teacher, commission, times (and, via shared
+   * form fields, capacity/price applied to every row).
+   */
+  async createSlots(activityName: string, slots: ClassSlotInsert[]): Promise<void> {
+    const studioId = useAuthStore.getState().current_studio_id;
+    if (!studioId) throw new Error('No active studio');
+
+    if (slots.length === 0) return;
+
+    if (activityName) {
+      await upsertActivitySpecialty(activityName, studioId);
     }
 
-    const records = days.map((day) => ({
-      ...payload,
-      day_of_week: day,
+    const records = slots.map((slot) => ({
+      ...slot,
+      activity_name: activityName,
       studio_id: studioId,
     }));
 

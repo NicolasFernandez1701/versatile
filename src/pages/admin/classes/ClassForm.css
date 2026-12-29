@@ -14,3 +14,138 @@
   display: block;
   margin-top: 0.35rem;
 }
+
+/* =========================================
+   MULTI-SLOT EDITOR
+   ========================================= */
+
+.class-slots-section {
+  margin-bottom: 1.25rem;
+}
+
+.class-slots-section__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.class-slots-section__header label {
+  margin-bottom: 0;
+}
+
+.class-slots-section__hint {
+  font-size: 0.8rem;
+}
+
+.class-slots-section__note {
+  font-size: 0.8rem;
+  margin-top: 0.5rem;
+  line-height: 1.4;
+}
+
+.class-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.class-slot {
+  background: var(--surface-hover);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-md);
+  padding: 0.75rem;
+}
+
+.class-slot__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.class-slot__title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.class-slot__actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.class-slot__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--border-radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.class-slot__icon-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  border-color: var(--primary-color);
+}
+
+.class-slot__icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.class-slot__icon-btn--danger:hover:not(:disabled) {
+  color: var(--error-color, #e05252);
+  border-color: var(--error-color, #e05252);
+}
+
+.class-slot__row {
+  margin-bottom: 0;
+}
+
+.class-slot__row .form-group {
+  margin-bottom: 0.75rem;
+}
+
+.class-slot__row:last-child .form-group {
+  margin-bottom: 0;
+}
+
+.class-slots-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.6rem;
+  margin-top: 0.75rem;
+  border-radius: var(--border-radius-md);
+  border: 1px dashed var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.class-slots-add:hover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+@media (max-width: 768px) {
+  .form-row.class-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .class-slot {
+    padding: 0.65rem;
+  }
+}
