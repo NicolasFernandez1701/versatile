@@ -46,7 +46,7 @@ describe('TeacherDashboard — active class counts', () => {
     render(<TeacherDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText(/3 Alumnos\s+inscritos/)).toBeInTheDocument();
+      expect(screen.getByText(/3 alumnos\s+inscriptos/)).toBeInTheDocument();
     });
     expect(mockGetClassActiveCounts).toHaveBeenCalledWith('studio-1');
   });

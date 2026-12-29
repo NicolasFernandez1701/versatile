@@ -79,13 +79,6 @@ export function EnrolledStudentsModal({
                             Ausente
                           </span>
                         )}
-                        {enroll.attendance_status === 'pending' && (
-                          <span
-                            className="badge badge-pending enrolled-badge"
-                          >
-                            Pendiente
-                          </span>
-                        )}
                         {enroll.payment_status === 'pending' && (
                           <span className="badge badge-pending enrolled-badge">
                             Pendiente de pago

@@ -62,8 +62,8 @@ export function TeacherDashboard() {
                         <div className="teacher-card-meta-row">
                           <Users size={16} />
                           <span>
-                            {enrollmentsCount} {enrollmentsCount === 1 ? 'Alumno' : 'Alumnos'}{' '}
-                            inscritos
+                            {enrollmentsCount}{' '}
+                            {enrollmentsCount === 1 ? 'alumno inscripto' : 'alumnos inscriptos'}
                           </span>
                         </div>
                       </div>
