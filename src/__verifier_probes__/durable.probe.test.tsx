@@ -30,7 +30,7 @@ vi.mock('@/core/store/useAuthStore', () => ({
 // Barrel stubs are NOT behavioral: every test in this file imports services
 // directly from their own modules. This mock only prevents real module loading
 // when the dynamic AdminCalendarPage import resolves the barrel.
-vi.mock('@/core/services', () => ({ classesService: { cancelEnrollment: vi.fn() }, enrollmentsService: {} }));
+vi.mock('@/core/services', () => ({ classesService: { cancelEnrollment: vi.fn(), getActiveEnrollmentCountsForDate: vi.fn().mockResolvedValue({}) }, enrollmentsService: {} }));
 vi.mock('@/core/hooks/admin/useAdminCalendarData', () => ({ useAdminCalendarData: mockData }));
 vi.mock('@/core/hooks/shared/useHolidays', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/core/hooks/shared/useHolidays')>();
@@ -158,6 +158,7 @@ describe('S1 shared calendar gating', () => {
     mockData.mockReturnValue({
       classes: [cls], loading: false, refetch: vi.fn(), viewingStudentsClass: null, students: [],
       loadingStudents: false, openStudentsModal: open, closeStudentsModal: vi.fn(),
+      dayCounts: {}, refetchDayCounts: vi.fn(),
     });
     return open;
   };

@@ -31,11 +31,14 @@ vi.mock('@/core/hooks/shared/useHolidays', async (importOriginal) => {
 // EnrolledStudentsModal -> useEnrolledStudentsRemoval transitively imports)
 // proves the page still works when the service clients are replaced, and the
 // spies prove the page never reaches them by itself.
+const mockGetActiveCountsForDate = vi.hoisted(() => vi.fn());
+
 vi.mock('@/core/services', () => ({
   classesService: {
     getClasses: mockGetClasses,
     getEnrolledStudents: mockGetEnrolledStudents,
     cancelEnrollment: mockCancelEnrollment,
+    getActiveEnrollmentCountsForDate: mockGetActiveCountsForDate,
   },
 }));
 
@@ -99,6 +102,8 @@ const WEDNESDAY_HOLIDAY: Holiday = {
   id_info: 'Feriado de prueba',
 };
 
+const mockRefetchDayCounts = vi.hoisted(() => vi.fn());
+
 const defaultData: UseAdminCalendarDataResult = {
   classes: [],
   loading: false,
@@ -108,6 +113,8 @@ const defaultData: UseAdminCalendarDataResult = {
   loadingStudents: false,
   openStudentsModal: mockOpenStudentsModal,
   closeStudentsModal: mockCloseStudentsModal,
+  dayCounts: {},
+  refetchDayCounts: mockRefetchDayCounts,
 };
 
 // Every element that used to carry an inline style in the page.
@@ -170,6 +177,8 @@ describe('AdminCalendarPage', () => {
     setupHolidays();
     mockOpenStudentsModal.mockResolvedValue(undefined);
     mockRefetch.mockResolvedValue(undefined);
+    mockRefetchDayCounts.mockReturnValue(undefined);
+    mockGetActiveCountsForDate.mockResolvedValue({});
     mockAuthState.role = 'admin';
     setupData();
   });
@@ -214,7 +223,7 @@ describe('AdminCalendarPage', () => {
     expectNoInlineStyles(container, EXTRACTED_STYLE_SELECTORS);
   });
 
-  it('delega la apertura del modal de alumnos (todas las reservas de la clase)', () => {
+  it('delega la apertura del modal de alumnos con la fecha del día seleccionado', () => {
     setupData({ classes: [WEDNESDAY_CLASS] });
 
     const { container } = renderPage();
@@ -223,7 +232,7 @@ describe('AdminCalendarPage', () => {
     fireEvent.click(screen.getByText('Funcional'));
 
     expect(mockOpenStudentsModal).toHaveBeenCalledTimes(1);
-    expect(mockOpenStudentsModal).toHaveBeenCalledWith(WEDNESDAY_CLASS);
+    expect(mockOpenStudentsModal).toHaveBeenCalledWith(WEDNESDAY_CLASS, RESERVATION_DATE);
     expect(container.querySelector('.modal-header')).toBeNull();
   });
 

@@ -31,10 +31,6 @@ const mockClass: ClassEntity = {
   is_active: true,
 };
 
-const mockClassWithCount: ClassEntity = {
-  ...mockClass,
-  enrollments: [{ count: 3 }],
-};
 
 const mockEnrollment: EnrollmentEntity = {
   id: 'enr-001',
@@ -91,10 +87,9 @@ describe('useAdminCalendarData', () => {
     });
 
     expect(result.current.loading).toBe(false);
-    expect(result.current.classes).toEqual([mockClassWithCount]);
+    expect(result.current.classes).toEqual([mockClass]);
     expect(mockGetClasses).toHaveBeenCalledWith(STUDIO_ID);
-    expect(mockGetClassActiveCounts).toHaveBeenCalledWith(STUDIO_ID);
-  });
+      });
 
   it('treats a missing studio id as a resolved disabled gate (accepted AD-2 delta)', async () => {
     const { result } = renderHook(() => useAdminCalendarData(undefined));
@@ -146,7 +141,7 @@ describe('useAdminCalendarData', () => {
     await refetchPromise;
 
     expect(result.current.loading).toBe(false);
-    expect(result.current.classes).toEqual([mockClassWithCount]);
+    expect(result.current.classes).toEqual([mockClass]);
   });
 
   it('silent refetch re-invokes the service without flashing the loader', async () => {
@@ -175,7 +170,7 @@ describe('useAdminCalendarData', () => {
     await refetchPromise;
 
     expect(result.current.loading).toBe(false);
-    expect(result.current.classes).toEqual([mockClassWithCount]);
+    expect(result.current.classes).toEqual([mockClass]);
   });
 
   it('openStudentsModal exposes the class immediately, toggles loadingStudents and stores all active enrollments (every reservation date)', async () => {
@@ -187,13 +182,13 @@ describe('useAdminCalendarData', () => {
 
     let opening!: Promise<void>;
     act(() => {
-      opening = result.current.openStudentsModal(mockClass);
+      opening = result.current.openStudentsModal(mockClass, RESERVATION_DATE);
     });
 
     expect(result.current.viewingStudentsClass).toEqual(mockClass);
     expect(result.current.loadingStudents).toBe(true);
     expect(result.current.students).toEqual([]);
-    expect(mockGetEnrolledStudents).toHaveBeenCalledWith('class-001');
+    expect(mockGetEnrolledStudents).toHaveBeenCalledWith('class-001', RESERVATION_DATE);
 
     await act(async () => {
       gate.resolve([mockEnrollment]);
@@ -215,7 +210,7 @@ describe('useAdminCalendarData', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
-      await result.current.openStudentsModal(mockClass);
+      await result.current.openStudentsModal(mockClass, RESERVATION_DATE);
     });
 
     expect(consoleSpy.mock.calls).toEqual([['Error fetching students:', error]]);
@@ -229,7 +224,7 @@ describe('useAdminCalendarData', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
-      await result.current.openStudentsModal(mockClass);
+      await result.current.openStudentsModal(mockClass, RESERVATION_DATE);
     });
 
     expect(result.current.viewingStudentsClass).toEqual(mockClass);

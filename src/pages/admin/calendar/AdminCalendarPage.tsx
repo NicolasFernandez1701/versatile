@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Calendar from 'react-calendar';
 import 'react-calendar/dist/Calendar.css';
 import { useHolidays, getHolidayForDate } from '@/core/hooks/shared/useHolidays';
@@ -10,6 +10,13 @@ import { Loader } from '@/ui';
 import { useAuthStore } from '@/core/store/useAuthStore';
 
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+// The agenda is date-scoped: the page formats the selected day (local day as
+// YYYY-MM-DD) for both the enrolled-students query and the per-date counter.
+function toReservationDate(day: Date): string {
+  const localDate = new Date(day.getTime() - day.getTimezoneOffset() * 60000);
+  return localDate.toISOString().split('T')[0];
+}
 
 export function AdminCalendarPage() {
   const { current_studio_id, role } = useAuthStore();
@@ -28,12 +35,21 @@ export function AdminCalendarPage() {
     students,
     loadingStudents,
     openStudentsModal,
-    closeStudentsModal
+    closeStudentsModal,
+    dayCounts,
+    refetchDayCounts
   } = useAdminCalendarData(current_studio_id ?? undefined);
 
   const [date, setDate] = useState<Date>(new Date());
   const [activeStartDate, setActiveStartDate] = useState<Date>(new Date());
   const [isDayExpanded, setIsDayExpanded] = useState(false);
+
+  // The agenda "Anotados" counter is date-scoped: the hook fetches it and the
+  // page drives it with the selected day (the modal lists exactly those).
+  const reservationDate = toReservationDate(date);
+  useEffect(() => {
+    refetchDayCounts(reservationDate);
+  }, [reservationDate, refetchDayCounts]);
 
   const { loadingHolidays, markedDates } = useHolidays(activeStartDate.getFullYear());
 
@@ -201,7 +217,7 @@ export function AdminCalendarPage() {
                     <div
                       key={c.id}
                       className="schedule-class-row"
-                      onClick={isAdmin ? () => openStudentsModal(c) : undefined}
+                      onClick={isAdmin ? () => openStudentsModal(c, toReservationDate(date)) : undefined}
                     >
                       <div className="schedule-class-info">
                         <strong className="schedule-class-name">{c.activity_name}</strong>
@@ -214,7 +230,7 @@ export function AdminCalendarPage() {
                           {c.start_time.substring(0, 5)} - {c.end_time.substring(0, 5)} hs
                         </div>
                         <div className="schedule-class-capacity">
-                          Anotados: {c.enrollments?.[0]?.count || 0} / {c.capacity}
+                          Anotados: {dayCounts[c.id] ?? 0} / {c.capacity}
                         </div>
                       </div>
                     </div>
@@ -236,7 +252,7 @@ export function AdminCalendarPage() {
           canRemove={isAdmin}
           onStudentRemoved={() => {
             if (viewingStudentsClass) {
-              openStudentsModal(viewingStudentsClass);
+              openStudentsModal(viewingStudentsClass, toReservationDate(date));
               // Silent, as the previous local fetch was: removing a student must
               // not flash the agenda loader.
               refetch({ silent: true });
@@ -244,7 +260,7 @@ export function AdminCalendarPage() {
           }}
           onPaymentRecorded={() => {
             if (viewingStudentsClass) {
-              openStudentsModal(viewingStudentsClass);
+              openStudentsModal(viewingStudentsClass, toReservationDate(date));
               refetch({ silent: true });
             }
           }}

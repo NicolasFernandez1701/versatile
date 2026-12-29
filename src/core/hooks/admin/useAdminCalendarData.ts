@@ -17,15 +17,7 @@ export function useAdminCalendarData(studioId: string | undefined): UseAdminCale
       if (!studioId) {
         throw new Error('useAdminCalendarData requires a studio id');
       }
-      const [classesData, counts] = await Promise.all([
-        classesService.getClasses(studioId),
-        classesService.getClassActiveCounts(studioId),
-      ]);
-      const countByClass = new Map(counts.map((c) => [c.class_id, c.active_count]));
-      return classesData.map((cls) => ({
-        ...cls,
-        enrollments: [{ count: countByClass.get(cls.id) ?? 0 }],
-      }));
+      return classesService.getClasses(studioId);
     },
     [studioId],
     {
@@ -41,21 +33,46 @@ export function useAdminCalendarData(studioId: string | undefined): UseAdminCale
   const [students, setStudents] = useState<EnrollmentEntity[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(false);
 
-  // Lists ALL active enrollments of the class (every reservation date), so the
-  // modal matches the agenda's "Anotados" counter and never shows an empty
-  // list just because the selected calendar day has no reservations yet.
-  const openStudentsModal = useCallback(async (cls: ClassEntity) => {
-    setViewingStudentsClass(cls);
-    setLoadingStudents(true);
-    try {
-      const data = await classesService.getEnrolledStudents(cls.id);
-      setStudents(data);
-    } catch (error) {
-      console.error('Error fetching students:', error);
-    } finally {
-      setLoadingStudents(false);
-    }
-  }, []);
+  // The agenda "Anotados" counter is DATE-SCOPED, like the modal: it answers
+  // how many students are coming to each class on the selected day. The page
+  // owns the selected day; this hook owns every service call.
+  const [dayCounts, setDayCounts] = useState<Record<string, number>>({});
+
+  const refetchDayCounts = useCallback(
+    (reservationDate: string) => {
+      if (!studioId) return;
+      let cancelled = false;
+      classesService
+        .getActiveEnrollmentCountsForDate(studioId, reservationDate)
+        .then((counts) => {
+          if (!cancelled) setDayCounts(counts);
+        })
+        .catch((error) => console.error('Error fetching day counts:', error));
+      return () => {
+        cancelled = true;
+      };
+    },
+    [studioId],
+  );
+
+  // The modal is DATE-SCOPED on purpose: it answers "who is coming to this
+  // class on the selected day". The page passes the selected reservation date;
+  // the agenda counter is date-scoped too, so counter and modal always agree.
+  const openStudentsModal = useCallback(
+    async (cls: ClassEntity, reservationDate: string) => {
+      setViewingStudentsClass(cls);
+      setLoadingStudents(true);
+      try {
+        const data = await classesService.getEnrolledStudents(cls.id, reservationDate);
+        setStudents(data);
+      } catch (error) {
+        console.error('Error fetching students:', error);
+      } finally {
+        setLoadingStudents(false);
+      }
+    },
+    [],
+  );
 
   // Matches the page: closing clears only the viewed class, keeping `students`
   // until the next open replaces them.
@@ -67,6 +84,8 @@ export function useAdminCalendarData(studioId: string | undefined): UseAdminCale
     classes: resource.data ?? [],
     loading: resource.loading,
     refetch: resource.refetch,
+    dayCounts,
+    refetchDayCounts,
     viewingStudentsClass,
     students,
     loadingStudents,

@@ -51,7 +51,31 @@ export const classesService = {
     }));
   },
 
-  async getClassesByTeacher(teacherId: string): Promise<ClassEntity[]> {
+  /**
+   * Active (non-cancelled) enrollment counts per class FOR ONE DATE only.
+   * The agenda is date-scoped: its "Anotados" counter must answer "how many
+   * are coming to this class today/that day", not the class-wide total.
+   */
+  async getActiveEnrollmentCountsForDate(
+    studioId: string,
+    reservationDate: string
+  ): Promise<Record<string, number>> {
+    const { data, error } = await supabase
+      .from('enrollments')
+      .select('class_id')
+      .eq('studio_id', studioId)
+      .eq('reservation_date', reservationDate)
+      .neq('attendance_status', 'cancelled');
+
+    if (error) throw error;
+    const counts: Record<string, number> = {};
+    for (const row of (data ?? []) as { class_id: string }[]) {
+      counts[row.class_id] = (counts[row.class_id] ?? 0) + 1;
+    }
+    return counts;
+  },
+
+    async getClassesByTeacher(teacherId: string): Promise<ClassEntity[]> {
     const { data, error } = await supabase
       .from('classes')
       .select('*, profiles(full_name)')
