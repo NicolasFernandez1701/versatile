@@ -106,15 +106,6 @@
   border-color: var(--error-color, #e05252);
 }
 
-/* Fields inside a slot sit on the darker card background; --input-bg is
-   semi-transparent, so re-composite it over the modal surface to match the
-   fields rendered outside the card. */
-.class-slot input,
-.class-slot select {
-  background-color: var(--surface-color);
-  background-image: linear-gradient(var(--input-bg), var(--input-bg));
-}
-
 .class-slot__row {
   margin-bottom: 0;
 }

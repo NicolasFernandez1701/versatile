@@ -218,7 +218,11 @@ input[type='date'],
 input[type='tel'],
 select {
   width: 100%;
-  background: var(--input-bg);
+  /* --input-bg is semi-transparent; compositing it over the field's own
+     solid underlay makes every input/select render identically no matter
+     what container (card, modal, slot editor) it sits on. */
+  background-color: var(--surface-color);
+  background-image: linear-gradient(var(--input-bg), var(--input-bg));
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   padding: 0.75rem 1rem;
