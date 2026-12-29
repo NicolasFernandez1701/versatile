@@ -247,17 +247,19 @@ describe('AdminCalendarPage', () => {
     expect(mockOpenStudentsModal).toHaveBeenCalledTimes(1);
   });
 
-  it('el profesor no abre el modal de alumnos desde la grilla', () => {
+  it('el profesor abre el modal de alumnos en solo-lectura (sin botón de baja)', () => {
     mockAuthState.role = 'teacher';
-    setupData({ classes: [WEDNESDAY_CLASS] });
+    setupData({ classes: [WEDNESDAY_CLASS], viewingStudentsClass: WEDNESDAY_CLASS, students: STUDENTS });
 
     const { container } = renderPage();
 
     expandDay();
     fireEvent.click(screen.getByText('Funcional'));
 
-    expect(mockOpenStudentsModal).not.toHaveBeenCalled();
-    expect(container.querySelector('.modal-header')).toBeNull();
+    expect(mockOpenStudentsModal).toHaveBeenCalledWith(WEDNESDAY_CLASS, RESERVATION_DATE);
+    expect(screen.getByText('Sofía Alumna')).toBeInTheDocument();
+    // Read-only: no remove affordance for teachers.
+    expect(container.querySelector('.icon-btn.text-danger')).toBeNull();
   });
 
   it('el alumno no abre el modal de alumnos desde la grilla', () => {

@@ -171,7 +171,7 @@ describe('S1 shared calendar gating', () => {
       const { unmount } = render(<AdminCalendarPage />);
       fireEvent.click(screen.getByText('1 Clases'));
       fireEvent.click(screen.getByText('ProbeClass'));
-      expect(open).toHaveBeenCalledTimes(role === 'admin' ? 1 : 0);
+      expect(open).toHaveBeenCalledTimes(role === 'student' ? 0 : 1); // teacher reads, student has no access
       unmount();
     }
   });

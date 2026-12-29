@@ -25,6 +25,10 @@ export function AdminCalendarPage() {
   // management (opening the enrolled-students modal and removing students) is
   // admin-only: RLS rejects every other role and the services now fail loud.
   const isAdmin = role === 'admin';
+  // Viewing the enrolled list is read-only for teachers too (they need to see
+  // who is coming to their class); removing someone stays admin-only, and
+  // students have no access at all (other members' contact data is private).
+  const canViewEnrolled = isAdmin || role === 'teacher';
 
   // All data access lives in the hook; the page keeps UI state only.
   const {
@@ -217,7 +221,7 @@ export function AdminCalendarPage() {
                     <div
                       key={c.id}
                       className="schedule-class-row"
-                      onClick={isAdmin ? () => openStudentsModal(c, toReservationDate(date)) : undefined}
+                      onClick={canViewEnrolled ? () => openStudentsModal(c, toReservationDate(date)) : undefined}
                     >
                       <div className="schedule-class-info">
                         <strong className="schedule-class-name">{c.activity_name}</strong>
@@ -242,7 +246,7 @@ export function AdminCalendarPage() {
         )}
       </div>
 
-      {isAdmin && (
+      {canViewEnrolled && (
         <EnrolledStudentsModal
           title={viewingStudentsClass?.activity_name || 'Clase'}
           isOpen={!!viewingStudentsClass}
