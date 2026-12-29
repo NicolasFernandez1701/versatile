@@ -6,22 +6,10 @@ import { usePasswordStep } from './usePasswordStep';
 import { useDateInput } from './useDateInput';
 import { getErrorMessage } from '@/core/utils/errorMessage';
 import type { Specialty, TeacherOnboardingPayload } from '@/core/types/users.types';
-
-export interface UseTeacherOnboardingResult {
-  step: number;
-  totalSteps: number;
-  isSubmitting: boolean;
-  passwordStep: ReturnType<typeof usePasswordStep>;
-  address: string;
-  setAddress: (value: string) => void;
-  dateInput: ReturnType<typeof useDateInput>;
-  specialtiesList: Specialty[];
-  selectedSpecialties: string[];
-  toggleSpecialty: (id: string) => void;
-  handleNext: () => Promise<void>;
-  handlePrev: () => void;
-  handleSubmit: () => Promise<void>;
-}
+import type {
+  SpecialtiesState,
+  UseTeacherOnboardingResult,
+} from './useTeacherOnboarding.types';
 
 export function useTeacherOnboarding(): UseTeacherOnboardingResult {
   const { user } = useAuthStore();
@@ -36,14 +24,32 @@ export function useTeacherOnboarding(): UseTeacherOnboardingResult {
 
   const [address, setAddress] = useState('');
   const [specialtiesList, setSpecialtiesList] = useState<Specialty[]>([]);
+  const [specialtiesState, setSpecialtiesState] = useState<SpecialtiesState>('loading');
   const [selectedSpecialties, setSelectedSpecialties] = useState<string[]>([]);
 
-  useEffect(() => {
-    usersService
+  // Promise-chained, not async/await + direct call: the initial state is
+  // already 'loading', setState only happens in async callbacks (the
+  // set-state-in-effect rule forbids sync setState in the effect body), and a
+  // retry keeps the previous state visible until the new result settles.
+  const loadSpecialties = useCallback(() => {
+    return usersService
       .getSpecialties()
-      .then((data) => setSpecialtiesList(data))
-      .catch((err) => console.error('Error fetching specialties:', err));
+      .then((data) => {
+        setSpecialtiesList(data);
+        // A freshly reset database has no specialties: they are created by
+        // the admin when building classes. That must surface as an empty
+        // state, not as an eternal spinner.
+        setSpecialtiesState(data.length > 0 ? 'ready' : 'empty');
+      })
+      .catch((err) => {
+        console.error('Error fetching specialties:', err);
+        setSpecialtiesState('error');
+      });
   }, []);
+
+  useEffect(() => {
+    loadSpecialties();
+  }, [loadSpecialties]);
 
   const toggleSpecialty = useCallback((id: string) => {
     setSelectedSpecialties((prev) =>
@@ -118,6 +124,8 @@ export function useTeacherOnboarding(): UseTeacherOnboardingResult {
     step,
     totalSteps,
     isSubmitting,
+    specialtiesState,
+    retrySpecialties: loadSpecialties,
     passwordStep,
     address,
     setAddress,

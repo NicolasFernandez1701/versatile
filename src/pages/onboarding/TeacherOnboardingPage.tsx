@@ -14,6 +14,8 @@ export function TeacherOnboardingPage() {
     setAddress,
     dateInput,
     specialtiesList,
+    specialtiesState,
+    retrySpecialties,
     selectedSpecialties,
     toggleSpecialty,
     handleNext,
@@ -121,12 +123,35 @@ export function TeacherOnboardingPage() {
                 Seleccioná las disciplinas en las que podés dictar clases.
               </p>
 
+              {specialtiesState === 'loading' && (
+                <Loader text="Cargando especialidades..." size="medium" />
+              )}
+
+              {specialtiesState === 'error' && (
+                <div className="specialties-state-box">
+                  <p>No se pudieron cargar las especialidades. Verificá tu conexión.</p>
+                  <Button variant="secondary" onClick={retrySpecialties}>
+                    Reintentar
+                  </Button>
+                </div>
+              )}
+
+              {specialtiesState === 'empty' && (
+                <div className="specialties-state-box">
+                  <p>
+                    Todavía no hay especialidades cargadas en el estudio: las crea el
+                    administrador al armar las clases. Avisale al admin para que las
+                    cargue y volvé a intentar.
+                  </p>
+                  <Button variant="secondary" onClick={retrySpecialties}>
+                    Reintentar
+                  </Button>
+                </div>
+              )}
+
+              {specialtiesState === 'ready' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {specialtiesList.length === 0 ? (
-                  <div style={{ padding: '2rem' }}>
-                    <Loader text="Cargando especialidades..." size="medium" />
-                  </div>
-                ) : (
+                {
                   specialtiesList.map((s) => (
                     <label
                       key={s.id}
@@ -149,35 +174,45 @@ export function TeacherOnboardingPage() {
                       <span>{s.name}</span>
                     </label>
                   ))
-                )}
+                }
               </div>
+              )}
             </div>
           )}
         </div>
 
         <div className="onboarding-footer">
           {step > 1 ? (
-            <Button variant="secondary" onClick={handlePrev} disabled={isSubmitting}>
-              <ChevronLeft size={20} /> Atrás
+            <Button
+              variant="secondary"
+              onClick={handlePrev}
+              disabled={isSubmitting}
+              icon={<ChevronLeft size={20} />}
+            >
+              Atrás
             </Button>
           ) : (
             <div></div>
           )}
 
           {step < totalSteps ? (
-            <Button variant="primary" onClick={handleNext} loading={isSubmitting}>
-              {isSubmitting ? (
-                'Cargando...'
-              ) : (
-                <>
-                  Siguiente <ChevronRight size={20} />
-                </>
-              )}
+            <Button
+              variant="primary"
+              onClick={handleNext}
+              loading={isSubmitting}
+              icon={<ChevronRight size={20} />}
+            >
+              Siguiente
             </Button>
           ) : (
-            <Button variant="primary" onClick={handleSubmit} loading={isSubmitting}>
-              {isSubmitting ? 'Guardando...' : 'Finalizar Perfil'}{' '}
-              <Check size={20} style={{ marginLeft: '0.5rem' }} />
+            <Button
+              variant="primary"
+              onClick={handleSubmit}
+              loading={isSubmitting}
+              disabled={specialtiesState !== 'ready'}
+              icon={<Check size={18} />}
+            >
+              Finalizar Perfil
             </Button>
           )}
         </div>

@@ -216,4 +216,44 @@ describe('useTeacherOnboarding', () => {
     );
     expect(mockShowError).not.toHaveBeenCalledWith('Error guardando datos');
   });
+
+  describe('specialties states (fail loud, no infinite spinner)', () => {
+    it('marca ready cuando la lista carga con datos', async () => {
+      const { result } = renderHook(() => useTeacherOnboarding());
+
+      await waitFor(() => expect(result.current.specialtiesState).toBe('ready'));
+    });
+
+    it('marca empty cuando el estudio no tiene especialidades (DB recién reseteada)', async () => {
+      mockGetSpecialties.mockResolvedValue([]);
+
+      const { result } = renderHook(() => useTeacherOnboarding());
+
+      await waitFor(() => expect(result.current.specialtiesState).toBe('empty'));
+      expect(result.current.specialtiesList).toEqual([]);
+    });
+
+    it('marca error cuando la consulta falla en vez de tragarse el error', async () => {
+      mockGetSpecialties.mockRejectedValueOnce(new Error('red caída'));
+
+      const { result } = renderHook(() => useTeacherOnboarding());
+
+      await waitFor(() => expect(result.current.specialtiesState).toBe('error'));
+    });
+
+    it('reintentar vuelve a consultar y sale del estado error', async () => {
+      mockGetSpecialties.mockRejectedValueOnce(new Error('red caída'));
+
+      const { result } = renderHook(() => useTeacherOnboarding());
+      await waitFor(() => expect(result.current.specialtiesState).toBe('error'));
+
+      mockGetSpecialties.mockResolvedValueOnce([{ id: 'spec-003', name: 'Boxeo' }]);
+      await act(async () => {
+        await result.current.retrySpecialties();
+      });
+
+      await waitFor(() => expect(result.current.specialtiesState).toBe('ready'));
+      expect(mockGetSpecialties).toHaveBeenCalledTimes(2);
+    });
+  });
 });
