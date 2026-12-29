@@ -1670,8 +1670,9 @@ GRANT EXECUTE ON FUNCTION public.mark_attendance(UUID, TEXT) TO authenticated;
 -- self_enroll (migration 010): replaces the client INSERT policy on enrollments.
 -- A student can only enroll themselves in a class of their own studio;
 -- studio_id is derived from the class (never trusted from the client),
--- attendance_status is forced to 'pending' and plan_id stays NULL. DELETE of
--- own enrollment keeps the enrollments_self_delete policy.
+-- attendance_status is forced to 'pending' and plan_id stays NULL.
+-- Migration 011: the physical-DELETE self policy was dropped; self-cancellation
+-- goes through self_cancel_enrollment (logical, audited).
 -- T3 note: capacity and per-activity quota checks remain app-level today; this
 -- RPC only enforces self/tenant scope, derived studio_id, pending status and
 -- duplicate prevention.
