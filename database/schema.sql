@@ -1944,7 +1944,7 @@ BEGIN
     END IF;
 
     v_amount := COALESCE(p_amount, v_base_price);
-    IF v_amount IS NULL OR v_amount < 0 OR v_amount <> v_amount THEN -- NaN guard
+    IF v_amount IS NULL OR v_amount < 0 OR v_amount = 'NaN'::numeric THEN -- NaN guard
         RAISE EXCEPTION 'Monto inválido para la clase suelta';
     END IF;
 
@@ -1963,18 +1963,17 @@ BEGIN
     END IF;
 
     BEGIN
-            INSERT INTO public.enrollments (
-                studio_id, student_id, class_id, reservation_date,
-                attendance_status, plan_id, payment_status
-            ) VALUES (
-                v_studio_id, p_student_id, p_class_id, p_reservation_date,
-                'pending', NULL, 'pending'
-            )
-            RETURNING id INTO v_enrollment_id;
-        EXCEPTION WHEN unique_violation THEN
-            RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
-        END;
-    END IF;
+        INSERT INTO public.enrollments (
+            studio_id, student_id, class_id, reservation_date,
+            attendance_status, plan_id, payment_status
+        ) VALUES (
+            v_studio_id, p_student_id, p_class_id, p_reservation_date,
+            'pending', NULL, 'pending'
+        )
+        RETURNING id INTO v_enrollment_id;
+    EXCEPTION WHEN unique_violation THEN
+        RAISE EXCEPTION 'Ya estás inscripto en esta clase para ese día.';
+    END;
 
     -- Payment row (expiration NULL: a drop-in has no plan period)
     INSERT INTO public.payments (
@@ -2066,7 +2065,7 @@ BEGIN
     END IF;
 
     v_amount := COALESCE(p_amount, v_base_price);
-    IF v_amount IS NULL OR v_amount < 0 OR v_amount <> v_amount THEN -- NaN guard
+    IF v_amount IS NULL OR v_amount < 0 OR v_amount = 'NaN'::numeric THEN -- NaN guard
         RAISE EXCEPTION 'Monto inválido para la clase suelta';
     END IF;
 
