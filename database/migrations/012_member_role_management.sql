@@ -180,17 +180,22 @@ GRANT EXECUTE ON FUNCTION public.remove_member_role(UUID, UUID, VARCHAR) TO auth
 
 -- Migration 012: recreate unlink_studio_member with the membership advisory
 -- lock, so a full unlink can never race with add_member_role re-granting a
--- role to the just-unlinked user. Body identical to migration 006 plus the
--- serialization line.
+-- role to the just-unlinked user. Body identical to the schema.sql version
+-- (RETURNS INTEGER) plus the serialization line.
 CREATE OR REPLACE FUNCTION public.unlink_studio_member(
     p_studio_id UUID,
-    p_user_id UUID
+    p_user_id   UUID
 )
-RETURNS VOID
+RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+    v_is_admin        BOOLEAN;
+    v_target_is_admin BOOLEAN;
+    v_admin_count     INTEGER;
+    v_removed         INTEGER;
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('studio-member:' || p_studio_id::text || ':' || p_user_id::text, 0));
     -- Guard: caller must belong to the requested studio
