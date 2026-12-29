@@ -188,13 +188,18 @@
 @media (max-width: 768px) {
   .admin-layout {
     display: block; /* Removemos grid para usar layout fijo móvil clásico */
+    /* El documento scrollea (patrón nativo iOS): sin scroller interno de 100dvh
+       que rebota elástico en el borde y deja el logout inalcanzable. */
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
   }
 
   .admin-content {
     padding: 1.25rem 1rem 6rem 1rem; /* Padding bottom gigante para que no lo tape la barra */
-    height: 100vh;
-    height: 100dvh;
-    overscroll-behavior: contain;
+    height: auto;
+    overflow: visible;
   }
 
   .admin-sidebar {
