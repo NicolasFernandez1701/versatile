@@ -1346,6 +1346,8 @@ DECLARE
     v_target_is_admin BOOLEAN;
     v_admin_count     INTEGER;
     v_removed         INTEGER;
+    -- Serialize against add_member_role/remove_member_role.
+    PERFORM pg_advisory_xact_lock(hashtextextended('studio-member:' || p_studio_id::text || ':' || p_user_id::text, 0));
 BEGIN
     -- Guard: caller must belong to the requested studio
     IF p_studio_id NOT IN (SELECT public.auth_studio_ids()) THEN
@@ -1430,6 +1432,11 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+    -- Serialize membership changes for this (studio, user) pair: races
+    -- between add_member_role, remove_member_role and unlink_studio_member
+    -- could re-grant roles to a just-unlinked user.
+    PERFORM pg_advisory_xact_lock(hashtextextended('studio-member:' || p_studio_id::text || ':' || p_user_id::text, 0));
+
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Access denied: sesión no válida';
@@ -1484,6 +1491,12 @@ SET search_path = public
 AS $$
 DECLARE
     v_membership_count INTEGER;
+    -- Same serialization: see add_member_role.
+    -- Serialize membership changes for this (studio, user) pair: races
+    -- between add_member_role, remove_member_role and unlink_studio_member
+    -- could re-grant roles to a just-unlinked user.
+    PERFORM pg_advisory_xact_lock(hashtextextended('studio-member:' || p_studio_id::text || ':' || p_user_id::text, 0));
+
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Access denied: sesión no válida';

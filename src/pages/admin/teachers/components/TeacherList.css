@@ -53,6 +53,11 @@
   font-size: 0.85rem;
 }
 
+.teacher-list-commission-row > span:first-child {
+  color: var(--text-secondary);
+  margin-right: 0.5rem;
+}
+
 .teacher-list-commission-row .text-success {
   font-weight: 600;
 }
