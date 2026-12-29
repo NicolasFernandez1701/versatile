@@ -51,10 +51,18 @@ ALTER TABLE public.payments
 -- ----------------------------------------------------------------
 ALTER TABLE public.enrollments
     DROP CONSTRAINT IF EXISTS enrollments_student_class_date_unique;
+-- The inline-declared UNIQUE gets an auto-generated name; drop it too.
+ALTER TABLE public.enrollments
+    DROP CONSTRAINT IF EXISTS enrollments_student_id_class_id_reservation_date_key;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_enrollments_active_unique
     ON public.enrollments (student_id, class_id, reservation_date)
     WHERE attendance_status <> 'cancelled';
+
+-- Migration 011: self-cancellation is logical (self_cancel_enrollment RPC);
+-- the physical-DELETE self policy is dropped so students can never destroy
+-- the attendance/cancellation history (or the payment link) directly.
+DROP POLICY IF EXISTS enrollments_self_delete ON public.enrollments;
 
 -- ----------------------------------------------------------------
 -- 4. HELPER: active-capacity guard (server-side, replaces the app-level
@@ -134,6 +142,7 @@ BEGIN
     UPDATE public.enrollments
        SET attendance_status = 'pending',
            payment_status    = 'pending',
+           plan_id           = NULL, -- a drop-in reactivation is planless
            cancelled_at      = NULL,
            cancelled_by      = NULL
      WHERE student_id       = auth.uid()
@@ -181,9 +190,11 @@ BEGIN
        SET attendance_status = 'cancelled',
            cancelled_at      = now(),
            cancelled_by      = auth.uid()
-     WHERE id         = p_enrollment_id
-       AND student_id = auth.uid()
-       AND attendance_status = 'pending';
+     WHERE id              = p_enrollment_id
+       AND student_id      = auth.uid()
+       AND attendance_status = 'pending'
+       AND reservation_date >= CURRENT_DATE
+       AND payment_status IS DISTINCT FROM 'paid';
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No se canceló ninguna inscripción (no existe o no es tuya)';
@@ -274,6 +285,7 @@ BEGIN
     UPDATE public.enrollments
        SET attendance_status = 'pending',
            payment_status    = 'pending',
+           plan_id           = NULL, -- a drop-in reactivation is planless
            cancelled_at      = NULL,
            cancelled_by      = NULL
      WHERE student_id       = p_student_id

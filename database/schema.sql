@@ -257,6 +257,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_enrollments_active_unique
     ON public.enrollments (student_id, class_id, reservation_date)
     WHERE attendance_status <> 'cancelled';
 
+-- Migration 011: self-cancellation is logical (self_cancel_enrollment RPC);
+-- the physical-DELETE self policy is dropped so students can never destroy
+-- the attendance/cancellation history (or the payment link) directly.
+DROP POLICY IF EXISTS enrollments_self_delete ON public.enrollments;
+
 -- Migration 003: quota queries filter by student + date
 CREATE INDEX IF NOT EXISTS idx_enrollments_student_date
     ON public.enrollments (student_id, reservation_date);
@@ -990,25 +995,10 @@ CREATE POLICY enrollments_admin_delete ON public.enrollments
 -- attendance_status = 'pending' and plan_id = NULL, and rejects duplicates.
 -- Migration 011: self-cancellation is logical through the SECURITY DEFINER RPC
 -- self_cancel_enrollment(p_enrollment_id) — it keeps the row (cancelled) so the
--- teacher can list who dropped; the DELETE policy above remains admin-only in
--- practice (the app no longer issues student DELETEs).
+-- teacher can list who dropped. The physical-DELETE self policy was DROPPED:
+-- students can never destroy attendance/cancellation history directly.
 -- Admin policies above remain in force (admin keeps full control, e.g. freeing
 -- the spot of an absent student).
-CREATE POLICY enrollments_self_delete ON public.enrollments
-    FOR DELETE TO authenticated
-    USING (
-        studio_id = ANY(SELECT public.auth_studio_ids())
-        AND EXISTS (
-            SELECT 1 FROM public.profiles p
-            WHERE p.id = enrollments.student_id
-              AND p.id = auth.uid()
-        )
-        AND EXISTS (
-            SELECT 1 FROM public.classes c
-            WHERE c.id = enrollments.class_id
-              AND c.studio_id = ANY(SELECT public.auth_studio_ids())
-        )
-    );
 
 -- payments
 -- migration 010: SELECT is admin/teacher of the studio OR own rows (student
@@ -1831,6 +1821,7 @@ BEGIN
     UPDATE public.enrollments
        SET attendance_status = 'pending',
            payment_status    = 'pending',
+           plan_id           = NULL, -- a drop-in reactivation is planless
            cancelled_at      = NULL,
            cancelled_by      = NULL
      WHERE student_id       = auth.uid()
@@ -1878,9 +1869,11 @@ BEGIN
        SET attendance_status = 'cancelled',
            cancelled_at      = now(),
            cancelled_by      = auth.uid()
-     WHERE id         = p_enrollment_id
-       AND student_id = auth.uid()
-       AND attendance_status = 'pending';
+     WHERE id              = p_enrollment_id
+       AND student_id      = auth.uid()
+       AND attendance_status = 'pending'
+       AND reservation_date >= CURRENT_DATE
+       AND payment_status IS DISTINCT FROM 'paid';
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No se canceló ninguna inscripción (no existe o no es tuya)';
@@ -1971,6 +1964,7 @@ BEGIN
     UPDATE public.enrollments
        SET attendance_status = 'pending',
            payment_status    = 'pending',
+           plan_id           = NULL, -- a drop-in reactivation is planless
            cancelled_at      = NULL,
            cancelled_by      = NULL
      WHERE student_id       = p_student_id
