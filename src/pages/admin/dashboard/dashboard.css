@@ -87,6 +87,53 @@
 .bg-teachers {
   background-color: rgba(99, 102, 241, 0.15);
 }
+.bg-enrollments {
+  background-color: rgba(108, 92, 231, 0.15);
+}
+
+/* Quick action icon colors (kept beside their wrapper backgrounds) */
+.bg-students svg {
+  color: #2e7d32;
+}
+.bg-teachers svg {
+  color: #6366f1;
+}
+.bg-calendar svg {
+  color: #0277bd;
+}
+.bg-plans svg {
+  color: #a794df;
+}
+.bg-enrollments svg {
+  color: #6c5ce7;
+}
+.bg-payments svg {
+  color: #f57f17;
+}
+
+/* Dashboard-level layout helpers */
+.dashboard-loader-page {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 60vh;
+}
+
+.dashboard-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.section-title--flush {
+  margin-bottom: 0;
+}
+
+.today-empty-cell {
+  background: var(--surface-color);
+  border-radius: var(--border-radius-sm);
+}
 
 /* Próximas Clases */
 .today-classes-list {
@@ -207,7 +254,14 @@
   color: var(--text-secondary);
 }
 
+.grid-responsive {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
 .teacher-upcoming-grid {
+  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 0.75rem;
 }

@@ -1,4 +1,15 @@
 import type { PlanWithActivities, QuotaMap } from './plans.types';
+import type { ClassEntity } from './classes.types';
+
+/**
+ * Everything the admin dashboard renders in one keyed fetch: stats,
+ * financial balance and today's class list.
+ */
+export interface AdminDashboardResource {
+  stats: DashboardStats;
+  balance: FinancialBalance;
+  todayClasses: ClassEntity[];
+}
 
 export interface DashboardStats {
   totalStudents: number;

@@ -99,12 +99,12 @@ describe('AdminDashboard', () => {
   it('renderiza el dashboard completo con estadísticas y balance', async () => {
     renderDashboard();
 
-    expect(await screen.findByText('Vista General')).toBeInTheDocument();
+    expect(await screen.findByText('Vista general')).toBeInTheDocument();
     expect(screen.getByText('Ingresos del Mes')).toBeInTheDocument();
     expect(screen.getByText('Ingresos del Año')).toBeInTheDocument();
     expect(screen.getByText('Alumnos Activos')).toBeInTheDocument();
     expect(screen.getByText('Clases Activas')).toBeInTheDocument();
-    expect(screen.getByText('Clases de Hoy')).toBeInTheDocument();
+    expect(screen.getByText('Clases de hoy')).toBeInTheDocument();
     expect(screen.getByText('No hay clases programadas para hoy.')).toBeInTheDocument();
   });
 
@@ -212,7 +212,7 @@ describe('AdminDashboard', () => {
   it('renderiza las acciones rápidas en la sección hide-on-desktop', async () => {
     renderDashboard();
 
-    expect(await screen.findByText('Acciones Rápidas')).toBeInTheDocument();
+    expect(await screen.findByText('Acciones rápidas')).toBeInTheDocument();
     expect(screen.getByText('Matrículas')).toBeInTheDocument();
     expect(screen.getByText('Grilla')).toBeInTheDocument();
     expect(screen.getByText('Finanzas')).toBeInTheDocument();

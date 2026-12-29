@@ -71,7 +71,7 @@ export function ProfilePage() {
 
       <div className="profile-sections">
         <div className="profile-group">
-          <h3 className="section-title">Información de la Cuenta</h3>
+          <h3 className="section-title">Información de la cuenta</h3>
           <div className="profile-card">
             <div className="list-item">
               <Mail className="list-icon" size={24} />
@@ -85,7 +85,7 @@ export function ProfilePage() {
 
         {isAdmin && (
           <div className="profile-group">
-            <h3 className="section-title">Editar Perfil</h3>
+            <h3 className="section-title">Editar perfil</h3>
             <div className="profile-card">
               <form className="standard-form" onSubmit={handleSaveProfile}>
                 <Input
@@ -107,15 +107,12 @@ export function ProfilePage() {
                   value={user?.email || ''}
                   readOnly
                 />
-                <p
-                  className="text-secondary"
-                  style={{ fontSize: '0.85rem', marginTop: '-0.5rem', marginBottom: '1rem' }}
-                >
+                <p className="text-secondary profile-hint">
                   El correo electrónico se gestiona a nivel de autenticación y no se puede modificar
                   desde acá.
                 </p>
                 {profileError && <div className="error-message">{profileError}</div>}
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div className="profile-form-actions">
                   <Button type="submit" variant="primary" loading={saving}>
                     {saving ? 'Guardando...' : 'Guardar cambios'}
                   </Button>
@@ -126,7 +123,7 @@ export function ProfilePage() {
         )}
 
         <div className="profile-group">
-          <h3 className="section-title">Apariencia y Tema</h3>
+          <h3 className="section-title">Apariencia y tema</h3>
           <div className="profile-card theme-card">
             <p className="theme-subtitle">Selecciona el tema de la interfaz:</p>
             <div className="theme-options">
